@@ -1,0 +1,117 @@
+<div id="modern_ui_settings" class="modern-ui-ext-settings">
+  <div class="inline-drawer">
+    <div class="inline-drawer-toggle inline-drawer-header">
+      <b>Modern UI Overhaul</b>
+      <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
+    </div>
+    <div class="inline-drawer-content">
+      <div class="mui-settings-grid">
+        <label class="checkbox_label">
+          <input id="mui_enabled" type="checkbox" />
+          <span>Enable Modern UI Layout</span>
+        </label>
+        <div class="toggle-description">
+          Applies responsive desktop/mobile layout fixes, balanced two-column extensions, resizable floating menus, spacious World Info/Select2 controls, floating theme color pickers, modern grouped settings, top-bar labels, live search, and optional Apple Liquid Glass styling.
+        </div>
+
+        <div class="mui-select-row">
+          <label for="mui_material_style">Visual Material Style</label>
+          <select id="mui_material_style" class="text_pole">
+            <option value="liquid-glass">Liquid Glass (Frosted Blur, Specular Rims &amp; Pill Chrome)</option>
+            <option value="solid-modern">Solid Modern (Matte, Zero Blur)</option>
+          </select>
+        </div>
+
+        <div class="range-block" data-mui-glass-only="true">
+          <div class="range-block-title">
+            <span>Glass Blur Intensity</span>
+          </div>
+          <div class="range-block-counter">
+            <span id="mui_glass_blur_val">24</span>px
+          </div>
+          <div class="range-block-range">
+            <input id="mui_glass_blur" type="range" min="6" max="40" step="1" value="24" />
+          </div>
+        </div>
+
+        <div class="range-block" data-mui-glass-only="true">
+          <div class="range-block-title">
+            <span>Panel Tint Opacity</span>
+          </div>
+          <div class="range-block-counter">
+            <span id="mui_glass_opacity_val">82</span>%
+          </div>
+          <div class="range-block-range">
+            <input id="mui_glass_opacity" type="range" min="45" max="96" step="1" value="82" />
+          </div>
+        </div>
+
+        <label class="checkbox_label" data-mui-glass-only="true">
+          <input id="mui_glass_input_bar" type="checkbox" />
+          <span>Float chat composer bar as a Liquid Glass capsule</span>
+        </label>
+
+        <label class="checkbox_label" data-mui-glass-only="true" data-mui-chromium-only="true">
+          <input id="mui_glass_refraction" type="checkbox" />
+          <span>
+            Optical bevel edge refraction (Experimental — Chromium only)
+            <span id="mui_refract_note" class="mui-refract-note" hidden>(Unsupported browser)</span>
+          </span>
+        </label>
+
+        <label class="checkbox_label" data-mui-glass-only="true">
+          <input id="mui_glass_specular" type="checkbox" />
+          <span>Subtle pointer-reactive specular highlight</span>
+        </label>
+
+        <label class="checkbox_label">
+          <input id="mui_hide_slider_tip" type="checkbox" />
+          <span>Hide "Click slider numbers to input manually" banner</span>
+        </label>
+
+        <label class="checkbox_label">
+          <input id="mui_show_search" type="checkbox" />
+          <span>Show live filter search bar inside settings panels</span>
+        </label>
+
+        <div class="mui-select-row">
+          <label for="mui_layout_mode">Desktop Presets &amp; Characters Panels</label>
+          <select id="mui_layout_mode" class="text_pole">
+            <option value="floating">Floating Sheet (Centered — consistent with all top menus)</option>
+            <option value="split">Docked Sidebars (Adaptive Split beside chat)</option>
+          </select>
+        </div>
+
+        <div class="mui-select-row">
+          <label>Floating Menu Size</label>
+          <div class="toggle-description">
+            Drag the left, right, or bottom edge (or bottom corners) of any floating centered menu to resize it. Double-click any handle or click below to reset.
+          </div>
+          <button id="mui_reset_float_size" type="button" class="menu_button">
+            Reset Floating Menu Size
+          </button>
+        </div>
+
+        <div class="range-block">
+          <div class="range-block-title">
+            <span>Docked Sidebar Width (px, Split mode only)</span>
+          </div>
+          <div class="range-block-counter">
+            <span id="mui_sidebar_width_val">420</span>px
+          </div>
+          <div class="range-block-range">
+            <input id="mui_sidebar_width" type="range" min="340" max="560" step="10" value="420" />
+          </div>
+        </div>
+
+        <div class="mui-select-row">
+          <label for="mui_density">Settings Card Spacing</label>
+          <select id="mui_density" class="text_pole">
+            <option value="comfortable">Comfortable (Spacious &amp; Airy)</option>
+            <option value="compact">Compact</option>
+          </select>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

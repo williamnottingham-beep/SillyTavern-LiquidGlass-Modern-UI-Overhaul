@@ -1,0 +1,2420 @@
+/* ==========================================================================
+   Modern UI Overhaul for SillyTavern & TauriTavern (PC + Mobile)
+   Scoped to body.modern-ui-enabled for clean instant enable/disable.
+   Includes Apple Liquid Glass mode using sibling glass panes placed strictly
+   BELOW #top-settings-holder so text stays crisp and fixed popovers never clip.
+   ========================================================================== */
+
+body.modern-ui-enabled {
+  --topBarBlockSize: 58px;
+  --mui-accent: #7EB8DA;
+  --mui-accent-soft: rgba(126, 184, 218, 0.16);
+  --mui-warm: #E0916D;
+  --mui-surface-panel: var(--SmartThemeBlurTintColor, #1E2229);
+  --mui-surface-card: rgba(255, 255, 255, 0.045);
+  --mui-surface-card-hover: rgba(255, 255, 255, 0.072);
+  --mui-surface-recessed: rgba(0, 0, 0, 0.22);
+  --mui-surface-input: rgba(12, 16, 22, 0.72);
+  --mui-border: rgba(255, 255, 255, 0.11);
+  --mui-border-strong: rgba(255, 255, 255, 0.18);
+  --mui-hairline: rgba(255, 255, 255, 0.075);
+  --mui-text-muted: color-mix(in srgb, var(--SmartThemeBodyColor, #DCE0E8) 70%, transparent);
+  --mui-radius-card: 14px;
+  --mui-radius-control: 10px;
+  --mui-radius-sheet: 22px;
+  --mui-card-gap: 12px;
+  --mui-inner-gap: 8px;
+  --mui-row-pad-y: 14px;
+  --mui-left-w: 0px;
+  --mui-right-w: 0px;
+
+  /* Liquid Glass dynamic parameters (opaque RGB extracted by JS to avoid double-alpha) */
+  --mui-glass-rgb: 22, 26, 34;
+  --mui-glass-blur: 24px;
+  --mui-glass-alpha: 0.82;
+  --mui-glass-bar-alpha: 0.68;
+  --mui-glass-sat: 180%;
+  --mui-glass-bright: 1.04;
+  --mui-glass-tint: rgba(var(--mui-glass-rgb), var(--mui-glass-alpha));
+  --mui-glass-bar-tint: rgba(var(--mui-glass-rgb), var(--mui-glass-bar-alpha));
+  --mui-glass-rim-top: rgba(255, 255, 255, 0.34);
+  --mui-glass-rim-mid: rgba(255, 255, 255, 0.12);
+  --mui-glass-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.48),
+    0 4px 18px rgba(0, 0, 0, 0.24);
+  --mui-spot-x: 50%;
+  --mui-spot-y: 12%;
+}
+
+body.modern-ui-enabled.mui-density-compact {
+  --mui-card-gap: 8px;
+  --mui-inner-gap: 6px;
+  --mui-row-pad-y: 9px;
+  --mui-radius-card: 11px;
+  --mui-radius-sheet: 18px;
+}
+
+/* ---------- 0. Hidden SVG Filter Host (MUST NOT be display:none) ---------- */
+#mui-svg-defs {
+  position: fixed;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: -1;
+}
+
+/* ---------- 0b. Sibling Liquid Glass Panes (Strictly BELOW #top-settings-holder) ---------- */
+.mui-glass-pane {
+  position: fixed;
+  pointer-events: none;
+  display: none;
+  box-sizing: border-box;
+  /* Floating glass sits at 3004 — strictly behind #top-settings-holder (3005). */
+  z-index: 3004;
+  border-radius: var(--mui-radius-sheet);
+  opacity: 1;
+  transition: opacity 0.14s ease-out;
+  background:
+    linear-gradient(
+      165deg,
+      rgba(255, 255, 255, 0.10) 0%,
+      rgba(255, 255, 255, 0.025) 38%,
+      rgba(255, 255, 255, 0.01) 70%,
+      rgba(255, 255, 255, 0.05) 100%
+    ),
+    var(--mui-glass-tint);
+  -webkit-backdrop-filter: blur(var(--mui-glass-blur)) saturate(var(--mui-glass-sat)) brightness(var(--mui-glass-bright));
+  backdrop-filter: blur(var(--mui-glass-blur)) saturate(var(--mui-glass-sat)) brightness(var(--mui-glass-bright));
+  box-shadow:
+    var(--mui-glass-shadow),
+    inset 0 1px 0 0 var(--mui-glass-rim-top),
+    inset 0 -1px 0 0 rgba(255, 255, 255, 0.08),
+    inset 1px 0 0 0 rgba(255, 255, 255, 0.14),
+    inset -1px 0 0 0 rgba(255, 255, 255, 0.08);
+}
+
+.mui-glass-pane.visible {
+  display: block;
+}
+
+.mui-glass-pane.closing,
+#mui-refract-layer.closing {
+  opacity: 0;
+}
+
+#mui-glass-layer-popout {
+  z-index: 3006;
+}
+
+.mui-glass-pane.mui-glass-split {
+  z-index: 3001;
+  border-radius: 0;
+  box-shadow:
+    0 12px 40px rgba(0, 0, 0, 0.36),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.18);
+}
+
+.mui-glass-pane.mui-glass-split-left {
+  box-shadow:
+    12px 0 36px rgba(0, 0, 0, 0.28),
+    inset -1px 0 0 0 var(--mui-glass-rim-mid),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.18);
+}
+
+.mui-glass-pane.mui-glass-split-right {
+  box-shadow:
+    -12px 0 36px rgba(0, 0, 0, 0.28),
+    inset 1px 0 0 0 var(--mui-glass-rim-mid),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.18);
+}
+
+/* Specular gradient rim border via mask-composite */
+.mui-glass-pane::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.42) 0%,
+    rgba(255, 255, 255, 0.14) 28%,
+    rgba(255, 255, 255, 0.05) 60%,
+    rgba(255, 255, 255, 0.22) 100%
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+
+.mui-glass-pane.mui-glass-split::before {
+  display: none;
+}
+
+/* Pointer-reactive optical sheen */
+body.modern-ui-enabled.mui-style-liquid-glass.mui-glass-specular .mui-glass-pane::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(
+    520px circle at var(--mui-spot-x) var(--mui-spot-y),
+    rgba(255, 255, 255, 0.10) 0%,
+    rgba(255, 255, 255, 0.02) 36%,
+    transparent 65%
+  );
+}
+
+/* Separate sibling bevel refraction rim (experimental, opt-in Chromium only).
+   Shares z-index 3004 AFTER #mui-glass-layer in DOM order so it refracts the
+   frosted rim without nesting inside .mui-glass-pane or sitting above 3005. */
+#mui-refract-layer {
+  position: fixed;
+  pointer-events: none;
+  display: none;
+  box-sizing: border-box;
+  z-index: 3004;
+  border-radius: var(--mui-radius-sheet);
+  padding: 18px;
+  opacity: 1;
+  transition: opacity 0.14s ease-out;
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  -webkit-backdrop-filter: url(#mui-liquid-refract) blur(3px) saturate(190%);
+  backdrop-filter: url(#mui-liquid-refract) blur(3px) saturate(190%);
+}
+
+body.modern-ui-enabled.mui-style-liquid-glass.mui-glass-refract-active:not(.no-blur):not(.noBlur) #mui-refract-layer.visible {
+  display: block;
+}
+
+/* ---------- 1. Spacious Top Bar (Floating Pill on Liquid Glass) ---------- */
+body.modern-ui-enabled #top-bar {
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  width: 100vw !important;
+  height: var(--topBarBlockSize) !important;
+  min-height: var(--topBarBlockSize) !important;
+  background: var(--mui-surface-panel) !important;
+  border-bottom: 1px solid var(--mui-border) !important;
+  backdrop-filter: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  box-sizing: border-box !important;
+  z-index: 3003 !important;
+}
+
+body.modern-ui-enabled.mui-style-liquid-glass:not(.no-blur):not(.noBlur) #top-bar {
+  background: transparent !important;
+  border-bottom: none !important;
+  pointer-events: none !important;
+}
+
+body.modern-ui-enabled #top-settings-holder {
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  width: 100% !important;
+  max-width: min(1220px, 100vw) !important;
+  height: var(--topBarBlockSize) !important;
+  min-height: var(--topBarBlockSize) !important;
+  margin: 0 auto !important;
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 5px !important;
+  padding: 0 10px !important;
+  box-sizing: border-box !important;
+  z-index: 3005 !important;
+}
+
+/* Allow clicks beside the desktop floating pill to reach the chat/close handler */
+@media screen and (min-width: 901px) {
+  body.modern-ui-enabled.mui-style-liquid-glass:not(.no-blur):not(.noBlur) #top-settings-holder {
+    pointer-events: none !important;
+  }
+
+  body.modern-ui-enabled.mui-style-liquid-glass:not(.no-blur):not(.noBlur) #top-settings-holder .drawer-toggle,
+  body.modern-ui-enabled.mui-style-liquid-glass:not(.no-blur):not(.noBlur) #top-settings-holder .drawer-content.openDrawer:not(.closedDrawer),
+  body.modern-ui-enabled.mui-style-liquid-glass:not(.no-blur):not(.noBlur) #left-nav-panel:is(.openDrawer, .pinnedOpen):not(.closedDrawer),
+  body.modern-ui-enabled.mui-style-liquid-glass:not(.no-blur):not(.noBlur) #right-nav-panel:is(.openDrawer, .pinnedOpen):not(.closedDrawer) {
+    pointer-events: auto;
+  }
+}
+
+/* Lift entire #top-settings-holder stacking context above resize overlay when a color picker opens */
+body.modern-ui-enabled #top-settings-holder:has(#color-picker-block toolcool-color-picker.mui-picker-active),
+body.modern-ui-enabled #top-settings-holder:has(#user-settings-block.mui-color-picker-fallback-open) {
+  z-index: 3014 !important;
+}
+
+/* Liquid Glass Top Capsule Bar (pseudo-element avoids trapping drawer-content) */
+body.modern-ui-enabled.mui-style-liquid-glass:not(.no-blur):not(.noBlur) #top-settings-holder::before {
+  content: "";
+  position: fixed;
+  top: 7px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(calc(100vw - 20px), 1080px);
+  height: 44px;
+  border-radius: 999px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.03) 55%, rgba(255, 255, 255, 0.07) 100%),
+    var(--mui-glass-bar-tint);
+  -webkit-backdrop-filter: blur(var(--mui-glass-blur)) saturate(var(--mui-glass-sat)) brightness(var(--mui-glass-bright));
+  backdrop-filter: blur(var(--mui-glass-blur)) saturate(var(--mui-glass-sat)) brightness(var(--mui-glass-bright));
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow:
+    0 10px 28px rgba(0, 0, 0, 0.30),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.38),
+    inset 0 -1px 0 0 rgba(255, 255, 255, 0.08);
+  pointer-events: none;
+  z-index: 3004;
+}
+
+body.modern-ui-enabled #top-settings-holder > .drawer {
+  display: flex !important;
+  align-items: center !important;
+  height: auto !important;
+  margin: 0 !important;
+}
+
+body.modern-ui-enabled #top-settings-holder .drawer-toggle {
+  position: relative !important;
+  z-index: 3008 !important;
+  display: inline-flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 6px !important;
+  padding: 6px 11px !important;
+  height: 36px !important;
+  width: auto !important;
+  border-radius: 999px !important;
+  border: 1px solid transparent !important;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, transform 0.12s ease;
+}
+
+body.modern-ui-enabled #top-settings-holder .drawer-toggle:hover {
+  background-color: rgba(255, 255, 255, 0.10) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+}
+
+body.modern-ui-enabled.mui-style-liquid-glass #top-settings-holder .drawer-toggle:hover {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24);
+}
+
+body.modern-ui-enabled #top-settings-holder .drawer-toggle:active {
+  transform: scale(0.96);
+}
+
+body.modern-ui-enabled #top-settings-holder .drawer-toggle:has(.openIcon) {
+  background: linear-gradient(180deg, rgba(126, 184, 218, 0.28) 0%, rgba(126, 184, 218, 0.14) 100%) !important;
+  border-color: rgba(162, 212, 242, 0.42) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.36),
+    0 2px 10px rgba(126, 184, 218, 0.18);
+}
+
+body.modern-ui-enabled #top-settings-holder .drawer-toggle .drawer-icon {
+  font-size: 0.94rem !important;
+  width: auto !important;
+  height: auto !important;
+  line-height: 1 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  pointer-events: none;
+}
+
+body.modern-ui-enabled #top-settings-holder .mui-top-label {
+  font-size: 0.76rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: color-mix(in srgb, var(--SmartThemeBodyColor, #ECEFF4) 90%, transparent);
+  line-height: 1;
+  user-select: none;
+  pointer-events: none;
+}
+
+body.modern-ui-enabled #top-settings-holder .drawer-toggle:has(.openIcon) .mui-top-label {
+  color: #DDF1FC;
+}
+
+@media screen and (max-width: 1180px) {
+  body.modern-ui-enabled {
+    --topBarBlockSize: 60px;
+  }
+
+  body.modern-ui-enabled.mui-style-liquid-glass:not(.no-blur):not(.noBlur) #top-settings-holder::before {
+    top: 4px;
+    height: 52px;
+    width: calc(100vw - 12px);
+    border-radius: 18px;
+  }
+
+  body.modern-ui-enabled #top-settings-holder {
+    justify-content: space-evenly !important;
+    gap: 2px !important;
+    padding: 0 8px !important;
+  }
+
+  body.modern-ui-enabled #top-settings-holder .drawer-toggle {
+    flex-direction: column !important;
+    gap: 3px !important;
+    height: 44px !important;
+    min-width: 52px !important;
+    padding: 4px 8px !important;
+    border-radius: 13px !important;
+  }
+
+  body.modern-ui-enabled #top-settings-holder .mui-top-label {
+    font-size: 0.65rem !important;
+  }
+}
+
+/* ---------- 1b. Optional Liquid Glass Floating Composer Bar ---------- */
+body.modern-ui-enabled.mui-style-liquid-glass.mui-glass-input-bar:not(.no-blur):not(.noBlur) #send_form {
+  margin-bottom: 10px !important;
+  border-radius: 26px !important;
+  padding: 5px 10px !important;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0.03) 55%, rgba(255, 255, 255, 0.06) 100%),
+    var(--mui-glass-bar-tint) !important;
+  -webkit-backdrop-filter: blur(var(--mui-glass-blur)) saturate(var(--mui-glass-sat)) brightness(var(--mui-glass-bright)) !important;
+  backdrop-filter: blur(var(--mui-glass-blur)) saturate(var(--mui-glass-sat)) brightness(var(--mui-glass-bright)) !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  box-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.34),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.36),
+    inset 0 -1px 0 0 rgba(255, 255, 255, 0.07) !important;
+}
+
+/* ---------- 1c. Smooth Drawer Open/Close Transitions (Prevents slidetoggle Artifacts) ---------- */
+body.modern-ui-enabled #top-settings-holder .drawer-content.openDrawer:not(.closedDrawer),
+body.modern-ui-enabled #left-nav-panel:is(.openDrawer, .pinnedOpen):not(.closedDrawer),
+body.modern-ui-enabled #right-nav-panel:is(.openDrawer, .pinnedOpen):not(.closedDrawer) {
+  opacity: 1;
+  transition: opacity 0.14s ease-out;
+}
+
+@starting-style {
+  body.modern-ui-enabled #top-settings-holder .drawer-content.openDrawer:not(.closedDrawer),
+  body.modern-ui-enabled #left-nav-panel:is(.openDrawer, .pinnedOpen):not(.closedDrawer),
+  body.modern-ui-enabled #right-nav-panel:is(.openDrawer, .pinnedOpen):not(.closedDrawer) {
+    opacity: 0;
+  }
+}
+
+/* Fade closing drawers cleanly while slidetoggle finishes its timer;
+   keep closing z-index strictly below any opening drawer (3006). */
+body.modern-ui-enabled #top-settings-holder .drawer-content.closedDrawer.resizing,
+body.modern-ui-enabled #left-nav-panel.closedDrawer.resizing,
+body.modern-ui-enabled #right-nav-panel.closedDrawer.resizing {
+  opacity: 0 !important;
+  overflow: hidden !important;
+  pointer-events: none !important;
+  z-index: 3005 !important;
+  transition: opacity 0.14s ease-out !important;
+}
+
+/* When switching directly between two menus (e.g., Presets -> Extensions),
+   immediately hide the closing drawer so transparent text never overlaps. */
+body.modern-ui-enabled:has(#top-settings-holder .drawer-content.openDrawer.resizing) #top-settings-holder .drawer-content.closedDrawer.resizing,
+body.modern-ui-enabled:has(#left-nav-panel.openDrawer.resizing) #top-settings-holder .drawer-content.closedDrawer.resizing,
+body.modern-ui-enabled:has(#right-nav-panel.openDrawer.resizing) #top-settings-holder .drawer-content.closedDrawer.resizing,
+body.modern-ui-enabled:has(#top-settings-holder .drawer-content.openDrawer.resizing) :is(#left-nav-panel, #right-nav-panel).closedDrawer.resizing,
+body.modern-ui-enabled:has(#left-nav-panel.openDrawer.resizing) #right-nav-panel.closedDrawer.resizing,
+body.modern-ui-enabled:has(#right-nav-panel.openDrawer.resizing) #left-nav-panel.closedDrawer.resizing {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  transition: none !important;
+}
+
+/* ---------- 2. Desktop Layout & Resizable Centered Floating Sheets (> 900px) ---------- */
+@media screen and (min-width: 901px) {
+  body.modern-ui-enabled:not(.waifuMode) #sheld {
+    top: var(--topBarBlockSize) !important;
+    height: calc(100dvh - var(--topBarBlockSize)) !important;
+  }
+
+  /* Optional Docked Split Sidebars */
+  body.modern-ui-enabled.mui-mode-split #left-nav-panel,
+  body.modern-ui-enabled.mui-mode-split #right-nav-panel {
+    width: var(--mui-sidebar-width-effective, min(var(--mui-sidebar-width, 420px), 46vw)) !important;
+    min-width: min(340px, var(--mui-sidebar-width-effective, 420px)) !important;
+    max-width: 560px !important;
+    top: var(--topBarBlockSize) !important;
+    bottom: 0 !important;
+    max-height: calc(100dvh - var(--topBarBlockSize)) !important;
+    margin: 0 !important;
+    /* Non-!important vertical padding & height allow slidetoggle WAAPI to animate cleanly */
+    padding: 14px 16px 32px 16px;
+    padding-left: 16px !important;
+    padding-right: 16px !important;
+    background-color: var(--mui-surface-panel) !important;
+    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.38) !important;
+    z-index: 3003 !important;
+  }
+
+  body.modern-ui-enabled.mui-style-liquid-glass.mui-mode-split:not(.no-blur):not(.noBlur) #left-nav-panel,
+  body.modern-ui-enabled.mui-style-liquid-glass.mui-mode-split:not(.no-blur):not(.noBlur) #right-nav-panel {
+    background: transparent !important;
+    box-shadow: none !important;
+    border-color: transparent !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  body.modern-ui-enabled.mui-mode-split #left-nav-panel:is(.openDrawer, .pinnedOpen):not(.closedDrawer),
+  body.modern-ui-enabled.mui-mode-split #right-nav-panel:is(.openDrawer, .pinnedOpen):not(.closedDrawer),
+  body.modern-ui-enabled.mui-mode-split #left-nav-panel.closedDrawer.resizing,
+  body.modern-ui-enabled.mui-mode-split #right-nav-panel.closedDrawer.resizing {
+    height: calc(100dvh - var(--topBarBlockSize));
+  }
+
+  body.modern-ui-enabled.mui-mode-split #left-nav-panel:is(.openDrawer, .pinnedOpen):not(.closedDrawer):not(.resizing),
+  body.modern-ui-enabled.mui-mode-split #right-nav-panel:is(.openDrawer, .pinnedOpen):not(.closedDrawer):not(.resizing) {
+    overflow-y: auto !important;
+  }
+
+  body.modern-ui-enabled.mui-mode-split #left-nav-panel.closedDrawer:not(.openDrawer):not(.resizing),
+  body.modern-ui-enabled.mui-mode-split #right-nav-panel.closedDrawer:not(.openDrawer):not(.resizing) {
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+    overflow: hidden !important;
+    pointer-events: none !important;
+  }
+
+  body.modern-ui-enabled.mui-mode-split #left-nav-panel {
+    left: 0 !important;
+    right: auto !important;
+    border-right: 1px solid var(--mui-border-strong) !important;
+    border-left: none !important;
+    border-radius: 0 !important;
+  }
+
+  body.modern-ui-enabled.mui-mode-split #right-nav-panel {
+    right: 0 !important;
+    left: auto !important;
+    border-left: 1px solid var(--mui-border-strong) !important;
+    border-right: none !important;
+    border-radius: 0 !important;
+  }
+
+  body.modern-ui-enabled.mui-mode-split:not(.waifuMode):not(.mui-tight-viewport) #sheld {
+    left: var(--mui-left-w, 0px) !important;
+    right: var(--mui-right-w, 0px) !important;
+    width: auto !important;
+    max-width: min(var(--sheldWidth, 960px), calc(100vw - var(--mui-left-w, 0px) - var(--mui-right-w, 0px))) !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+    transition: left 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), right 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), max-width 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  /* DEFAULT: Resizable Centered Floating Sheets for ALL menus.
+     NO transform and NO backdrop-filter on the drawer itself so position:fixed
+     descendants (color pickers) are never trapped or clipped. */
+  body.modern-ui-enabled.mui-mode-floating #left-nav-panel,
+  body.modern-ui-enabled.mui-mode-floating #right-nav-panel,
+  body.modern-ui-enabled.mui-mode-floating #top-settings-holder .drawer-content,
+  body.modern-ui-enabled:not(.mui-mode-floating) #top-settings-holder .drawer-content:not(#left-nav-panel):not(#right-nav-panel) {
+    position: fixed !important;
+    left: 0 !important;
+    right: 0 !important;
+    transform: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    top: calc(var(--topBarBlockSize) + 12px) !important;
+    bottom: auto !important;
+    width: min(var(--mui-float-w, 980px), 96vw) !important;
+    min-width: 420px !important;
+    max-width: 96vw !important;
+    max-height: calc(100dvh - var(--topBarBlockSize) - 24px) !important;
+    margin: 0 auto !important;
+    padding: 20px 24px 28px 24px;
+    padding-left: 24px !important;
+    padding-right: 24px !important;
+    border-radius: var(--mui-radius-sheet) !important;
+    border: 1px solid var(--mui-border-strong) !important;
+    background-color: var(--mui-surface-panel) !important;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55) !important;
+    z-index: 3006 !important;
+  }
+
+  /* Delegate frosted glass tint + blur to #mui-glass-layer (3004) strictly BEHIND #top-settings-holder (3005) */
+  body.modern-ui-enabled.mui-style-liquid-glass.mui-mode-floating:not(.no-blur):not(.noBlur) #left-nav-panel,
+  body.modern-ui-enabled.mui-style-liquid-glass.mui-mode-floating:not(.no-blur):not(.noBlur) #right-nav-panel,
+  body.modern-ui-enabled.mui-style-liquid-glass.mui-mode-floating:not(.no-blur):not(.noBlur) #top-settings-holder .drawer-content,
+  body.modern-ui-enabled.mui-style-liquid-glass:not(.mui-mode-floating):not(.no-blur):not(.noBlur) #top-settings-holder .drawer-content:not(#left-nav-panel):not(#right-nav-panel) {
+    background: transparent !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
+  }
+
+  body.modern-ui-enabled.mui-mode-floating #left-nav-panel:is(.openDrawer, .pinnedOpen):not(.closedDrawer),
+  body.modern-ui-enabled.mui-mode-floating #right-nav-panel:is(.openDrawer, .pinnedOpen):not(.closedDrawer),
+  body.modern-ui-enabled.mui-mode-floating #top-settings-holder .drawer-content.openDrawer:not(.closedDrawer),
+  body.modern-ui-enabled:not(.mui-mode-floating) #top-settings-holder .drawer-content.openDrawer:not(#left-nav-panel):not(#right-nav-panel):not(.closedDrawer) {
+    height: var(--mui-float-h, auto);
+  }
+
+  /* Lock height and vertical padding on closing floating sheets so slidetoggle's WAAPI
+     shrink animation cannot squish the rounded sheet into a sliver while it fades out. */
+  body.modern-ui-enabled.mui-mode-floating #left-nav-panel.closedDrawer.resizing,
+  body.modern-ui-enabled.mui-mode-floating #right-nav-panel.closedDrawer.resizing,
+  body.modern-ui-enabled.mui-mode-floating #top-settings-holder .drawer-content.closedDrawer.resizing,
+  body.modern-ui-enabled:not(.mui-mode-floating) #top-settings-holder .drawer-content.closedDrawer.resizing:not(#left-nav-panel):not(#right-nav-panel) {
+    height: var(--mui-float-h, auto) !important;
+    padding-top: 20px !important;
+    padding-bottom: 28px !important;
+  }
+
+  body.modern-ui-enabled.mui-mode-floating #left-nav-panel:is(.openDrawer, .pinnedOpen):not(.closedDrawer):not(.resizing),
+  body.modern-ui-enabled.mui-mode-floating #right-nav-panel:is(.openDrawer, .pinnedOpen):not(.closedDrawer):not(.resizing),
+  body.modern-ui-enabled.mui-mode-floating #top-settings-holder .drawer-content.openDrawer:not(.closedDrawer):not(.resizing),
+  body.modern-ui-enabled:not(.mui-mode-floating) #top-settings-holder .drawer-content.openDrawer:not(#left-nav-panel):not(#right-nav-panel):not(.closedDrawer):not(.resizing) {
+    overflow-y: auto !important;
+  }
+
+  body.modern-ui-enabled.mui-mode-floating #left-nav-panel.closedDrawer:not(.openDrawer):not(.resizing),
+  body.modern-ui-enabled.mui-mode-floating #right-nav-panel.closedDrawer:not(.openDrawer):not(.resizing),
+  body.modern-ui-enabled.mui-mode-floating #top-settings-holder .drawer-content.closedDrawer:not(.openDrawer):not(.resizing),
+  body.modern-ui-enabled:not(.mui-mode-floating) #top-settings-holder .drawer-content.closedDrawer:not(#left-nav-panel):not(#right-nav-panel):not(.openDrawer):not(.resizing) {
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+    border-top-width: 0 !important;
+    border-bottom-width: 0 !important;
+    overflow: hidden !important;
+    pointer-events: none !important;
+  }
+
+  /* Convert ALL remaining sidebars & #movingDivs popouts (Author's Note, CFG Scale, Logprobs,
+     Group Member List, Summarize Popout, Objective Popout, Gallery, Quick Reply Popout, etc.)
+     into centered, resizable floating windows matching Presets. */
+  body.modern-ui-enabled :is(
+    #floatingPrompt,
+    #cfgConfig,
+    #logprobsViewer,
+    #groupMemberListPopout,
+    #summaryExtensionPopout,
+    #objectiveExtensionPopout,
+    #gallery,
+    #quickReplyBarPopout,
+    #movingDivs > .drawer-content,
+    #movingDivs > .draggable:not(#expression-holder):not(.zoomed_avatar):not(.galleryImageDraggable)
+  ) {
+    position: fixed !important;
+    left: 0 !important;
+    right: 0 !important;
+    top: calc(var(--topBarBlockSize) + 12px) !important;
+    bottom: auto !important;
+    transform: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    width: min(var(--mui-float-w, 980px), 96vw) !important;
+    min-width: 420px !important;
+    max-width: 96vw !important;
+    height: var(--mui-float-h, auto) !important;
+    min-height: 0 !important;
+    max-height: calc(100dvh - var(--topBarBlockSize) - 24px) !important;
+    aspect-ratio: unset !important;
+    margin: 0 auto !important;
+    padding: 16px 24px 28px 24px !important;
+    border-radius: var(--mui-radius-sheet) !important;
+    border: 1px solid var(--mui-border-strong) !important;
+    background-color: var(--mui-surface-panel) !important;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55) !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.24) transparent;
+    z-index: 3007 !important;
+  }
+
+  body.modern-ui-enabled.mui-style-liquid-glass:not(.no-blur):not(.noBlur) :is(
+    #floatingPrompt,
+    #cfgConfig,
+    #logprobsViewer,
+    #groupMemberListPopout,
+    #summaryExtensionPopout,
+    #objectiveExtensionPopout,
+    #gallery,
+    #quickReplyBarPopout,
+    #movingDivs > .drawer-content,
+    #movingDivs > .draggable:not(#expression-holder):not(.zoomed_avatar):not(.galleryImageDraggable)
+  ) {
+    background: transparent !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
+  }
+
+  body.modern-ui-enabled :is(
+    #floatingPrompt,
+    #cfgConfig,
+    #logprobsViewer,
+    #groupMemberListPopout,
+    #summaryExtensionPopout,
+    #objectiveExtensionPopout,
+    #gallery,
+    #quickReplyBarPopout,
+    #movingDivs > .drawer-content,
+    #movingDivs > .draggable:not(#expression-holder):not(.zoomed_avatar):not(.galleryImageDraggable)
+  ).maximized {
+    width: 96vw !important;
+    height: calc(100dvh - var(--topBarBlockSize) - 24px) !important;
+  }
+
+  body.modern-ui-enabled :is(
+    #floatingPrompt,
+    #cfgConfig,
+    #logprobsViewer,
+    #groupMemberListPopout,
+    #summaryExtensionPopout,
+    #objectiveExtensionPopout,
+    #gallery,
+    #quickReplyBarPopout,
+    #movingDivs > .drawer-content,
+    #movingDivs > .draggable:not(#expression-holder):not(.zoomed_avatar):not(.galleryImageDraggable)
+  ) > .panelControlBar {
+    position: static !important;
+    width: 100% !important;
+    display: flex !important;
+    justify-content: flex-end !important;
+    align-items: center !important;
+    gap: 8px !important;
+    margin: 0 0 8px 0 !important;
+  }
+
+  body.modern-ui-enabled :is(
+    #floatingPrompt,
+    #cfgConfig,
+    #logprobsViewer,
+    #groupMemberListPopout,
+    #summaryExtensionPopout,
+    #objectiveExtensionPopout,
+    #gallery,
+    #quickReplyBarPopout,
+    #movingDivs > .drawer-content,
+    #movingDivs > .draggable:not(#expression-holder):not(.zoomed_avatar):not(.galleryImageDraggable)
+  ) .drag-grabber {
+    display: none !important;
+  }
+
+  body.modern-ui-enabled :is(#floatingPrompt, #cfgConfig) > .scrollY {
+    width: 100% !important;
+    max-height: none !important;
+    overflow-y: visible !important;
+  }
+
+  body.modern-ui-enabled #groupMemberListPopout #currentGroupMembers {
+    height: auto !important;
+  }
+
+  body.modern-ui-enabled #groupMemberListPopout #rm_group_members {
+    padding-top: 0 !important;
+  }
+
+  /* Clean Two-Column Grid for Extensions */
+  body.modern-ui-enabled .mui-ext-grid-host,
+  body.modern-ui-enabled .drawer-content .flex-container:has(> #extensions_settings):has(> #extensions_settings2) {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    column-gap: 12px !important;
+    row-gap: 10px !important;
+    align-items: start !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  body.modern-ui-enabled .mui-ext-grid-host > :not(#extensions_settings):not(#extensions_settings2),
+  body.modern-ui-enabled .drawer-content .flex-container:has(> #extensions_settings):has(> #extensions_settings2) > :not(#extensions_settings):not(#extensions_settings2) {
+    grid-column: 1 / -1 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+  }
+
+  body.modern-ui-enabled #extensions_settings,
+  body.modern-ui-enabled #extensions_settings2 {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    align-self: start !important;
+    gap: 10px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-sizing: border-box !important;
+  }
+
+  body.modern-ui-enabled #extensions_settings > *,
+  body.modern-ui-enabled #extensions_settings2 > * {
+    position: relative !important;
+    min-width: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    box-sizing: border-box !important;
+  }
+
+  body.modern-ui-enabled #extensions_settings > * .inline-drawer,
+  body.modern-ui-enabled #extensions_settings2 > * .inline-drawer {
+    margin: 0 !important;
+    width: 100% !important;
+  }
+}
+
+/* ---------- Floating Menu Resize Overlay ---------- */
+#mui-resize-overlay {
+  position: fixed;
+  pointer-events: none;
+  z-index: 3009;
+  display: none;
+  box-sizing: border-box;
+}
+
+#mui-resize-overlay.visible {
+  display: block;
+}
+
+#mui-resize-overlay .mui-resize-handle {
+  position: absolute;
+  pointer-events: auto;
+  transition: background-color 0.15s ease, opacity 0.15s ease;
+}
+
+#mui-resize-overlay .mui-resize-e {
+  top: 22px;
+  bottom: 24px;
+  right: -4px;
+  width: 9px;
+  cursor: ew-resize;
+  border-radius: 999px;
+}
+
+#mui-resize-overlay .mui-resize-w {
+  top: 22px;
+  bottom: 24px;
+  left: -4px;
+  width: 9px;
+  cursor: ew-resize;
+  border-radius: 999px;
+}
+
+#mui-resize-overlay .mui-resize-s {
+  left: 24px;
+  right: 24px;
+  bottom: -4px;
+  height: 9px;
+  cursor: ns-resize;
+  border-radius: 999px;
+}
+
+#mui-resize-overlay .mui-resize-e:hover,
+#mui-resize-overlay .mui-resize-w:hover,
+#mui-resize-overlay .mui-resize-s:hover,
+body.mui-resizing #mui-resize-overlay .mui-resize-handle.active {
+  background: rgba(160, 212, 245, 0.48);
+}
+
+#mui-resize-overlay .mui-resize-se,
+#mui-resize-overlay .mui-resize-sw {
+  bottom: 0;
+  width: 22px;
+  height: 22px;
+  opacity: 0.55;
+}
+
+#mui-resize-overlay .mui-resize-se {
+  right: 0;
+  cursor: nwse-resize;
+}
+
+#mui-resize-overlay .mui-resize-sw {
+  left: 0;
+  cursor: nesw-resize;
+}
+
+#mui-resize-overlay .mui-resize-se::after,
+#mui-resize-overlay .mui-resize-sw::after {
+  content: "";
+  position: absolute;
+  bottom: 6px;
+  width: 10px;
+  height: 10px;
+  border-bottom: 2px solid var(--mui-accent, #7EB8DA);
+}
+
+#mui-resize-overlay .mui-resize-se::after {
+  right: 6px;
+  border-right: 2px solid var(--mui-accent, #7EB8DA);
+  border-bottom-right-radius: 6px;
+}
+
+#mui-resize-overlay .mui-resize-sw::after {
+  left: 6px;
+  border-left: 2px solid var(--mui-accent, #7EB8DA);
+  border-bottom-left-radius: 6px;
+}
+
+#mui-resize-overlay .mui-resize-se:hover,
+#mui-resize-overlay .mui-resize-sw:hover {
+  opacity: 1;
+}
+
+body.mui-resizing,
+body.mui-resizing * {
+  user-select: none !important;
+}
+
+/* ---------- 3. Mobile & Narrow Viewport Overhaul (<= 900px) ---------- */
+@media screen and (max-width: 900px) {
+  #mui-resize-overlay {
+    display: none !important;
+  }
+
+  body.modern-ui-enabled {
+    --topBarBlockSize: 58px;
+    --mui-left-w: 0px !important;
+    --mui-right-w: 0px !important;
+  }
+
+  body.modern-ui-enabled.mui-style-liquid-glass:not(.no-blur):not(.noBlur) #top-settings-holder::before {
+    top: 0;
+    width: 100vw;
+    height: var(--topBarBlockSize);
+    border-radius: 0;
+    border-top: none;
+    border-left: none;
+    border-right: none;
+  }
+
+  body.modern-ui-enabled #top-settings-holder {
+    justify-content: flex-start !important;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: 0 6px !important;
+  }
+
+  body.modern-ui-enabled #top-settings-holder::-webkit-scrollbar {
+    display: none;
+  }
+
+  body.modern-ui-enabled #sheld {
+    left: 0 !important;
+    right: 0 !important;
+    width: 100vw !important;
+    max-width: 100vw !important;
+    top: var(--topBarBlockSize) !important;
+    height: calc(100dvh - var(--topBarBlockSize)) !important;
+    margin: 0 !important;
+    border-left: none !important;
+    border-right: none !important;
+  }
+
+  body.modern-ui-enabled #chat {
+    padding: 14px 10px 22px 10px !important;
+  }
+
+  body.modern-ui-enabled #left-nav-panel,
+  body.modern-ui-enabled #right-nav-panel,
+  body.modern-ui-enabled #top-settings-holder .drawer-content {
+    position: fixed !important;
+    left: 0 !important;
+    right: 0 !important;
+    transform: none !important;
+    top: var(--topBarBlockSize) !important;
+    bottom: 0 !important;
+    width: 100vw !important;
+    min-width: 100vw !important;
+    max-width: 100vw !important;
+    max-height: calc(100dvh - var(--topBarBlockSize)) !important;
+    margin: 0 !important;
+    /* Non-!important vertical padding & height allow slidetoggle WAAPI to animate cleanly */
+    padding: 14px 14px 28px 14px;
+    padding-left: 14px !important;
+    padding-right: 14px !important;
+    border-radius: 0 !important;
+    border: none !important;
+    -webkit-overflow-scrolling: touch;
+    z-index: 3006 !important;
+  }
+
+  body.modern-ui-enabled.mui-style-liquid-glass:not(.no-blur):not(.noBlur) #left-nav-panel,
+  body.modern-ui-enabled.mui-style-liquid-glass:not(.no-blur):not(.noBlur) #right-nav-panel,
+  body.modern-ui-enabled.mui-style-liquid-glass:not(.no-blur):not(.noBlur) #top-settings-holder .drawer-content {
+    background: transparent !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  body.modern-ui-enabled :is(
+    #floatingPrompt,
+    #cfgConfig,
+    #logprobsViewer,
+    #groupMemberListPopout,
+    #summaryExtensionPopout,
+    #objectiveExtensionPopout,
+    #gallery,
+    #quickReplyBarPopout,
+    #movingDivs > .drawer-content,
+    #movingDivs > .draggable:not(#expression-holder):not(.zoomed_avatar):not(.galleryImageDraggable)
+  ) {
+    position: fixed !important;
+    left: 0 !important;
+    right: 0 !important;
+    transform: none !important;
+    top: var(--topBarBlockSize) !important;
+    bottom: 0 !important;
+    width: 100vw !important;
+    min-width: 100vw !important;
+    max-width: 100vw !important;
+    height: calc(100dvh - var(--topBarBlockSize)) !important;
+    max-height: calc(100dvh - var(--topBarBlockSize)) !important;
+    margin: 0 !important;
+    padding: 14px 14px 28px 14px !important;
+    border-radius: 0 !important;
+    border: none !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch;
+    z-index: 3007 !important;
+  }
+
+  body.modern-ui-enabled.mui-style-liquid-glass:not(.no-blur):not(.noBlur) :is(
+    #floatingPrompt,
+    #cfgConfig,
+    #logprobsViewer,
+    #groupMemberListPopout,
+    #summaryExtensionPopout,
+    #objectiveExtensionPopout,
+    #gallery,
+    #quickReplyBarPopout,
+    #movingDivs > .drawer-content,
+    #movingDivs > .draggable:not(#expression-holder):not(.zoomed_avatar):not(.galleryImageDraggable)
+  ) {
+    background: transparent !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  body.modern-ui-enabled :is(
+    #floatingPrompt,
+    #cfgConfig,
+    #logprobsViewer,
+    #groupMemberListPopout,
+    #summaryExtensionPopout,
+    #objectiveExtensionPopout,
+    #gallery,
+    #quickReplyBarPopout,
+    #movingDivs > .drawer-content,
+    #movingDivs > .draggable:not(#expression-holder):not(.zoomed_avatar):not(.galleryImageDraggable)
+  ) > .panelControlBar {
+    position: static !important;
+    width: 100% !important;
+    display: flex !important;
+    justify-content: flex-end !important;
+    margin: 0 0 8px 0 !important;
+  }
+
+  body.modern-ui-enabled :is(#floatingPrompt, #cfgConfig) > .scrollY {
+    width: 100% !important;
+    max-height: none !important;
+    overflow-y: visible !important;
+  }
+
+  body.modern-ui-enabled #left-nav-panel:is(.openDrawer, .pinnedOpen):not(.closedDrawer),
+  body.modern-ui-enabled #right-nav-panel:is(.openDrawer, .pinnedOpen):not(.closedDrawer),
+  body.modern-ui-enabled #top-settings-holder .drawer-content.openDrawer:not(.closedDrawer) {
+    height: calc(100dvh - var(--topBarBlockSize));
+  }
+
+  body.modern-ui-enabled #left-nav-panel.closedDrawer.resizing,
+  body.modern-ui-enabled #right-nav-panel.closedDrawer.resizing,
+  body.modern-ui-enabled #top-settings-holder .drawer-content.closedDrawer.resizing {
+    height: calc(100dvh - var(--topBarBlockSize)) !important;
+    padding-top: 14px !important;
+    padding-bottom: 28px !important;
+  }
+
+  body.modern-ui-enabled #left-nav-panel:is(.openDrawer, .pinnedOpen):not(.closedDrawer):not(.resizing),
+  body.modern-ui-enabled #right-nav-panel:is(.openDrawer, .pinnedOpen):not(.closedDrawer):not(.resizing),
+  body.modern-ui-enabled #top-settings-holder .drawer-content.openDrawer:not(.closedDrawer):not(.resizing) {
+    overflow-y: auto !important;
+  }
+
+  body.modern-ui-enabled #left-nav-panel.closedDrawer:not(.openDrawer):not(.resizing),
+  body.modern-ui-enabled #right-nav-panel.closedDrawer:not(.openDrawer):not(.resizing),
+  body.modern-ui-enabled #top-settings-holder .drawer-content.closedDrawer:not(.openDrawer):not(.resizing) {
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+    overflow: hidden !important;
+    pointer-events: none !important;
+  }
+
+  body.modern-ui-enabled .mui-ext-grid-host,
+  body.modern-ui-enabled .drawer-content .flex-container:has(> #extensions_settings):has(> #extensions_settings2) {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 10px !important;
+    width: 100% !important;
+  }
+
+  body.modern-ui-enabled #extensions_settings,
+  body.modern-ui-enabled #extensions_settings2 {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 10px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  body.modern-ui-enabled .drawer-content input[type="text"],
+  body.modern-ui-enabled .drawer-content input[type="number"],
+  body.modern-ui-enabled .drawer-content select,
+  body.modern-ui-enabled .drawer-content textarea {
+    font-size: 16px !important;
+  }
+
+  body.modern-ui-enabled #send_form {
+    width: calc(100% - 12px) !important;
+    margin: 0 6px 8px 6px !important;
+  }
+
+  body.modern-ui-enabled #send_textarea {
+    font-size: 16px !important;
+    min-height: 38px !important;
+  }
+
+  body.modern-ui-enabled .menu_button {
+    min-height: 36px;
+  }
+}
+
+/* ---------- 4. Global Drawer Scroll & Header Clean-Up ---------- */
+body.modern-ui-enabled .drawer-content {
+  overflow-x: hidden !important;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.24) transparent;
+}
+
+body.modern-ui-enabled .drawer-content .scrollableInner {
+  padding-right: 4px;
+}
+
+body.modern-ui-enabled.mui-hide-slider-tip #clickSlidersTips,
+body.modern-ui-enabled.mui-hide-slider-tip .editable-slider-notification {
+  display: none !important;
+}
+
+body.modern-ui-enabled #clickSlidersTips,
+body.modern-ui-enabled .editable-slider-notification {
+  text-align: left !important;
+  font-size: 0.76rem !important;
+  color: var(--mui-text-muted) !important;
+  background: var(--mui-accent-soft) !important;
+  border: 1px solid rgba(126, 184, 218, 0.24);
+  border-radius: var(--mui-radius-control);
+  padding: 7px 10px !important;
+  margin: 4px 0 var(--mui-card-gap) 0 !important;
+}
+
+body.modern-ui-enabled #lm_button_panel_pin_div,
+body.modern-ui-enabled #rm_button_panel_pin_div {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-bottom: 10px !important;
+  min-height: 26px;
+}
+
+/* ---------- 5. Section Headers & Preset Toolbars ---------- */
+body.modern-ui-enabled .drawer-content h3,
+body.modern-ui-enabled .drawer-content h4,
+body.modern-ui-enabled .standoutHeader {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 0.9rem !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.01em;
+  line-height: 1.35;
+  padding: 0 2px !important;
+  margin: var(--mui-row-pad-y) 0 5px 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  border: none !important;
+}
+
+body.modern-ui-enabled .drawer-content h3 {
+  font-size: 0.95rem !important;
+  margin: calc(var(--mui-row-pad-y) + 4px) 0 6px 0 !important;
+}
+
+body.modern-ui-enabled .drawer-content h3:first-child,
+body.modern-ui-enabled .drawer-content h4:first-child,
+body.modern-ui-enabled .standoutHeader:first-child {
+  margin-top: 2px !important;
+}
+
+body.modern-ui-enabled .drawer-content .title_restorable {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: var(--mui-row-pad-y) 0 5px 0;
+}
+
+body.modern-ui-enabled .drawer-content .title_restorable:first-child {
+  margin-top: 2px;
+}
+
+body.modern-ui-enabled .drawer-content h3 .title_restorable,
+body.modern-ui-enabled .drawer-content h4 .title_restorable,
+body.modern-ui-enabled .standoutHeader .title_restorable,
+body.modern-ui-enabled .drawer-content .title_restorable h3,
+body.modern-ui-enabled .drawer-content .title_restorable h4,
+body.modern-ui-enabled .drawer-content .title_restorable .standoutHeader {
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+body.modern-ui-enabled #respective-presets-block,
+body.modern-ui-enabled #completion_presets_block,
+body.modern-ui-enabled #respective-presets-block select,
+body.modern-ui-enabled #left-nav-panel select.text_pole {
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+}
+
+body.modern-ui-enabled #respective-presets-block {
+  margin-bottom: var(--mui-card-gap) !important;
+}
+
+body.modern-ui-enabled #respective-presets-block > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mui-inner-gap);
+  margin-bottom: var(--mui-inner-gap);
+}
+
+/* ---------- 6. Collapsible Boxes (.mui-group-card & .inline-drawer) ---------- */
+.mui-group-card {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0 0 var(--mui-card-gap) 0;
+  border: 1px solid var(--mui-border);
+  border-radius: var(--mui-radius-card);
+  background: var(--mui-surface-card);
+  overflow: hidden;
+}
+
+body.modern-ui-enabled.mui-style-liquid-glass .mui-group-card,
+body.modern-ui-enabled.mui-style-liquid-glass .drawer-content .inline-drawer {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.085) 0%, rgba(255, 255, 255, 0.032) 100%) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.16), 0 4px 16px rgba(0, 0, 0, 0.16);
+}
+
+.mui-group-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 11px 14px;
+  background: rgba(255, 255, 255, 0.032);
+  border: none;
+  color: inherit;
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.mui-group-header:hover {
+  background: rgba(255, 255, 255, 0.075);
+}
+
+.mui-group-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mui-group-count {
+  font-size: 0.72rem;
+  font-weight: 500;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--mui-accent-soft);
+  color: #BBE2F8;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+.mui-group-chevron {
+  font-size: 0.82rem;
+  opacity: 0.72;
+  transition: transform 0.18s ease;
+}
+
+.mui-group-card.is-collapsed .mui-group-chevron {
+  transform: rotate(-90deg);
+}
+
+.mui-group-body {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 16px 10px 16px;
+  border-top: 1px solid var(--mui-border);
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.mui-group-card.is-collapsed .mui-group-body {
+  display: none;
+}
+
+body.modern-ui-enabled .drawer-content .inline-drawer {
+  width: 100% !important;
+  margin: 0 0 var(--mui-card-gap) 0 !important;
+  border: 1px solid var(--mui-border) !important;
+  border-radius: var(--mui-radius-card) !important;
+  background: var(--mui-surface-card) !important;
+  overflow: hidden;
+  box-sizing: border-box !important;
+}
+
+body.modern-ui-enabled .drawer-content .inline-drawer:has(.select2-container--open) {
+  overflow: visible !important;
+  z-index: 30;
+}
+
+body.modern-ui-enabled .drawer-content .inline-drawer-header {
+  padding: 10px 14px !important;
+  margin: 0 !important;
+  font-size: 0.87rem !important;
+  font-weight: 500 !important;
+  line-height: 1.35;
+  background: transparent !important;
+  border: none !important;
+  transition: background-color 0.15s ease;
+}
+
+body.modern-ui-enabled .drawer-content .inline-drawer-header:hover {
+  background: rgba(255, 255, 255, 0.055) !important;
+}
+
+body.modern-ui-enabled .drawer-content .inline-drawer-content {
+  padding: 12px 14px !important;
+  border-top: 1px solid var(--mui-border) !important;
+  background: var(--mui-surface-recessed) !important;
+}
+
+body.modern-ui-enabled .drawer-content .inline-drawer-content > * + * {
+  margin-top: var(--mui-inner-gap);
+}
+
+body.modern-ui-enabled .mui-group-body .inline-drawer {
+  background: rgba(255, 255, 255, 0.025) !important;
+  border: 1px solid var(--mui-hairline) !important;
+  border-radius: 12px !important;
+  margin: 8px 0 !important;
+}
+
+/* ---------- 7. Unboxed Flat Settings Rows & Pinned Top-Right × Icons ---------- */
+body.modern-ui-enabled #left-nav-panel .range-block,
+body.modern-ui-enabled #right-nav-panel .range-block,
+body.modern-ui-enabled #range_block_openai .range-block,
+body.modern-ui-enabled .drawer-content .range-block {
+  position: relative !important;
+  display: flex;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 6px !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  box-sizing: border-box !important;
+  padding: var(--mui-row-pad-y) 4px !important;
+  margin: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  border-bottom: 1px solid var(--mui-hairline) !important;
+  border-radius: 0 !important;
+}
+
+body.modern-ui-enabled .mui-group-body > .range-block:last-child,
+body.modern-ui-enabled .mui-group-body > .mui-toggle-pair:last-child,
+body.modern-ui-enabled .inline-drawer-content > .range-block:last-child {
+  border-bottom: none !important;
+}
+
+body.modern-ui-enabled .mui-group-body .mui-toggle-pair {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--mui-row-pad-y) 4px;
+  border-bottom: 1px solid var(--mui-hairline);
+}
+
+body.modern-ui-enabled #left-nav-panel .range-block:has(> .range-block-range),
+body.modern-ui-enabled #right-nav-panel .range-block:has(> .range-block-range),
+body.modern-ui-enabled #range_block_openai .range-block:has(> .range-block-range),
+body.modern-ui-enabled .drawer-content .range-block:has(> .range-block-range),
+body.modern-ui-enabled #left-nav-panel .range-block:has(> .range-block-range-and-counter),
+body.modern-ui-enabled #right-nav-panel .range-block:has(> .range-block-range-and-counter),
+body.modern-ui-enabled #range_block_openai .range-block:has(> .range-block-range-and-counter),
+body.modern-ui-enabled .drawer-content .range-block:has(> .range-block-range-and-counter) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "title counter"
+    "range range";
+  align-items: center;
+  gap: 8px 12px !important;
+}
+
+body.modern-ui-enabled .drawer-content .range-block-title {
+  grid-area: title;
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  text-align: left !important;
+  gap: 8px !important;
+  font-size: 0.86rem !important;
+  font-weight: 500 !important;
+  line-height: 1.4 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  min-width: 0;
+  width: 100% !important;
+  background: transparent !important;
+  border: none !important;
+}
+
+body.modern-ui-enabled .drawer-content .range-block:has(> .range-block-range) > .range-block-title {
+  width: auto !important;
+}
+
+body.modern-ui-enabled .drawer-content .range-block-title label.checkbox_label {
+  width: auto !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  justify-content: flex-start !important;
+}
+
+body.modern-ui-enabled .drawer-content .range-block-title > .fa-xmark,
+body.modern-ui-enabled .drawer-content .range-block-title > [class*="xmark"],
+body.modern-ui-enabled .drawer-content .range-block-title > .reset-param,
+body.modern-ui-enabled .drawer-content .range-block-title > [class*="delete"],
+body.modern-ui-enabled .drawer-content .range-block-title > [class*="remove"] {
+  flex: 0 0 auto !important;
+  margin: 0 0 0 auto !important;
+  align-self: center !important;
+  opacity: 0.55;
+  cursor: pointer;
+  transition: opacity 0.15s ease, color 0.15s ease;
+}
+
+body.modern-ui-enabled .drawer-content .range-block > .fa-xmark,
+body.modern-ui-enabled .drawer-content .range-block > [class*="xmark"],
+body.modern-ui-enabled .drawer-content .range-block > button:has(> .fa-xmark),
+body.modern-ui-enabled .drawer-content .range-block > span:has(> .fa-xmark):not(:has(label)):not(:has(input)),
+body.modern-ui-enabled .drawer-content .range-block > div:has(> .fa-xmark):not(.range-block-title):not(.inline-drawer):not(.toggle-description):not(:has(label)):not(:has(input)) {
+  position: absolute !important;
+  top: var(--mui-row-pad-y) !important;
+  right: 4px !important;
+  left: auto !important;
+  margin: 0 !important;
+  padding: 2px 4px !important;
+  width: auto !important;
+  min-width: 0 !important;
+  height: auto !important;
+  line-height: 1.2 !important;
+  text-align: right !important;
+  opacity: 0.55;
+  cursor: pointer;
+  z-index: 2;
+  transition: opacity 0.15s ease, color 0.15s ease;
+}
+
+body.modern-ui-enabled .drawer-content .range-block > .fa-xmark:hover,
+body.modern-ui-enabled .drawer-content .range-block > [class*="xmark"]:hover,
+body.modern-ui-enabled .drawer-content .range-block > button:has(> .fa-xmark):hover,
+body.modern-ui-enabled .drawer-content .range-block-title > .fa-xmark:hover,
+body.modern-ui-enabled .drawer-content .range-block-title > [class*="xmark"]:hover {
+  opacity: 1 !important;
+  color: var(--mui-warm) !important;
+}
+
+body.modern-ui-enabled .drawer-content .range-block:has(> .fa-xmark) > label.checkbox_label,
+body.modern-ui-enabled .drawer-content .range-block:has(> [class*="xmark"]) > label.checkbox_label,
+body.modern-ui-enabled .drawer-content .range-block:has(> button > .fa-xmark) > label.checkbox_label,
+body.modern-ui-enabled .drawer-content .range-block:has(> span > .fa-xmark) > label.checkbox_label,
+body.modern-ui-enabled .drawer-content .range-block:has(> div > .fa-xmark) > label.checkbox_label {
+  padding-right: 28px !important;
+}
+
+body.modern-ui-enabled .drawer-content .range-block-counter {
+  grid-area: counter;
+  justify-self: end !important;
+  text-align: right !important;
+  margin: 0 !important;
+  min-width: 64px;
+  font-variant-numeric: tabular-nums;
+}
+
+body.modern-ui-enabled .drawer-content .range-block-counter input,
+body.modern-ui-enabled .drawer-content .range-block-counter .neo-range-input {
+  width: auto !important;
+  min-width: 68px !important;
+  max-width: 112px !important;
+  text-align: right !important;
+  padding: 4px 8px !important;
+  border-radius: 8px !important;
+  background: var(--mui-surface-input) !important;
+  border: 1px solid var(--mui-border-strong) !important;
+  font-variant-numeric: tabular-nums;
+}
+
+body.modern-ui-enabled .drawer-content .range-block:has(> .range-block-range-and-counter) > .range-block-range-and-counter {
+  display: contents;
+}
+
+body.modern-ui-enabled .drawer-content .range-block-range {
+  grid-area: range;
+  width: 100% !important;
+  margin: 0 !important;
+  padding: 2px 0 0 0 !important;
+}
+
+body.modern-ui-enabled .drawer-content .range-block > .toggle-description,
+body.modern-ui-enabled .drawer-content .range-block > .flex-container,
+body.modern-ui-enabled .drawer-content .range-block > select,
+body.modern-ui-enabled .drawer-content .range-block > textarea,
+body.modern-ui-enabled .drawer-content .range-block > input {
+  grid-column: 1 / -1;
+}
+
+body.modern-ui-enabled #left-nav-panel .toggle-description,
+body.modern-ui-enabled #right-nav-panel .toggle-description,
+body.modern-ui-enabled #range_block_openai .toggle-description,
+body.modern-ui-enabled .drawer-content .toggle-description {
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  white-space: normal !important;
+  overflow-wrap: break-word !important;
+  word-break: break-word !important;
+  box-sizing: border-box !important;
+  text-align: left !important;
+  justify-content: flex-start !important;
+  font-size: 0.78rem !important;
+  line-height: 1.5 !important;
+  color: var(--mui-text-muted) !important;
+  padding: 0 !important;
+  margin: 2px 0 0 0 !important;
+  opacity: 1 !important;
+}
+
+body.modern-ui-enabled .drawer-content label.checkbox_label {
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  padding: 5px 2px !important;
+  margin: 2px 0 !important;
+  border-radius: 8px !important;
+  background: transparent !important;
+  border: none !important;
+  font-size: 0.86rem !important;
+  line-height: 1.4 !important;
+  cursor: pointer;
+}
+
+body.modern-ui-enabled .drawer-content .range-block label.checkbox_label,
+body.modern-ui-enabled .drawer-content .inline-drawer-content label.checkbox_label {
+  padding: 2px 0 !important;
+  margin: 0 !important;
+  min-width: 0;
+}
+
+/* ---------- 8. Toolbars, Logit Bias & Prompt Manager ---------- */
+body.modern-ui-enabled .drawer-content .flex-container {
+  gap: 8px;
+}
+
+body.modern-ui-enabled #left-nav-panel .flex-container:has(> .menu_button),
+body.modern-ui-enabled #openai_logit_bias_preset_form,
+body.modern-ui-enabled .logit_bias_preset_form {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 6px !important;
+  width: 100% !important;
+}
+
+body.modern-ui-enabled #openai_logit_bias_preset_form select,
+body.modern-ui-enabled .logit_bias_preset_form select {
+  flex: 1 1 180px !important;
+  min-width: 140px !important;
+}
+
+body.modern-ui-enabled .drawer-content .range-block:has(> #completion_prompt_manager) {
+  padding: 12px 0 !important;
+  border-bottom: none !important;
+}
+
+body.modern-ui-enabled #completion_prompt_manager {
+  display: flex;
+  flex-direction: column !important;
+  gap: 10px !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+}
+
+body.modern-ui-enabled #completion_prompt_manager .completion_prompt_manager_header {
+  display: flex;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 8px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  width: 100% !important;
+}
+
+body.modern-ui-enabled #completion_prompt_manager .completion_prompt_manager_header > div {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 6px !important;
+  width: 100% !important;
+  margin: 0 !important;
+}
+
+body.modern-ui-enabled #completion_prompt_manager .completion_prompt_manager_header_advanced {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 6px !important;
+  width: 100% !important;
+  margin: 0 !important;
+}
+
+body.modern-ui-enabled #completion_prompt_manager .completion_prompt_manager_header_advanced select {
+  flex: 1 1 180px !important;
+  min-width: 140px !important;
+  max-width: 100% !important;
+  width: auto !important;
+}
+
+body.modern-ui-enabled #completion_prompt_manager .completion_prompt_manager_header_advanced span {
+  margin: 0 !important;
+}
+
+body.modern-ui-enabled #completion_prompt_manager #completion_prompt_manager_list {
+  display: flex;
+  flex-direction: column !important;
+  gap: 6px !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: none !important;
+  background: transparent !important;
+  box-sizing: border-box !important;
+}
+
+body.modern-ui-enabled #completion_prompt_manager #completion_prompt_manager_list li.completion_prompt_manager_list_head {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  width: 100% !important;
+  padding: 4px 10px !important;
+  margin: 0 !important;
+  box-sizing: border-box !important;
+}
+
+body.modern-ui-enabled #completion_prompt_manager #completion_prompt_manager_list li.completion_prompt_manager_prompt,
+body.modern-ui-enabled #completion_prompt_manager #completion_prompt_manager_list li.completion_prompt_manager_prompt.completion_prompt_manager_prompt_visible {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  gap: 8px !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  padding: 8px 12px !important;
+  margin: 0 !important;
+  box-sizing: border-box !important;
+  border-radius: 10px !important;
+}
+
+body.modern-ui-enabled #completion_prompt_manager #completion_prompt_manager_list li.completion_prompt_manager_prompt.completion_prompt_manager_prompt_invisible {
+  display: none !important;
+}
+
+body.modern-ui-enabled #completion_prompt_manager #completion_prompt_manager_list li.completion_prompt_manager_prompt > .drag-handle {
+  flex: 0 0 auto !important;
+  width: 18px !important;
+  min-width: 18px !important;
+  display: flex !important;
+  justify-content: center !important;
+  align-items: center !important;
+}
+
+body.modern-ui-enabled #completion_prompt_manager #completion_prompt_manager_list li.completion_prompt_manager_prompt > .drag-handle:not(.ui-sortable-handle) {
+  display: none !important;
+}
+
+body.modern-ui-enabled #completion_prompt_manager #completion_prompt_manager_list li .completion_prompt_manager_prompt_name {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  overflow: hidden !important;
+  white-space: nowrap !important;
+  text-overflow: ellipsis !important;
+}
+
+body.modern-ui-enabled #completion_prompt_manager #completion_prompt_manager_list li .completion_prompt_manager_prompt_name a,
+body.modern-ui-enabled #completion_prompt_manager #completion_prompt_manager_list li .completion_prompt_manager_prompt_name span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+body.modern-ui-enabled #completion_prompt_manager #completion_prompt_manager_list li .prompt_manager_prompt_controls {
+  flex: 0 0 auto !important;
+  width: auto !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  margin-left: auto !important;
+}
+
+body.modern-ui-enabled #completion_prompt_manager #completion_prompt_manager_list li .prompt_manager_prompt_tokens {
+  flex: 0 0 42px !important;
+  width: 42px !important;
+  text-align: right !important;
+  white-space: nowrap !important;
+}
+
+body.modern-ui-enabled #completion_prompt_manager #completion_prompt_manager_list li.completion_prompt_manager_list_separator {
+  display: block !important;
+  width: 100% !important;
+  margin: 2px 0 !important;
+}
+
+/* ---------- 9. Modern Form Inputs, Sliders & Glassy Buttons ---------- */
+body.modern-ui-enabled .drawer-content input[type="text"]:not(.select2-search__field):not(.mui-search-input),
+body.modern-ui-enabled .drawer-content input[type="number"],
+body.modern-ui-enabled .drawer-content input[type="password"],
+body.modern-ui-enabled .drawer-content select,
+body.modern-ui-enabled .drawer-content textarea,
+body.modern-ui-enabled .drawer-content .text_pole:not(.select2-container):not(.select2-selection) {
+  background-color: var(--mui-surface-input) !important;
+  border: 1px solid var(--mui-border-strong) !important;
+  border-radius: var(--mui-radius-control) !important;
+  padding: 7px 10px !important;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.22) !important;
+  line-height: 1.4;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+body.modern-ui-enabled.mui-style-liquid-glass .drawer-content input[type="text"]:not(.select2-search__field):not(.mui-search-input),
+body.modern-ui-enabled.mui-style-liquid-glass .drawer-content input[type="number"],
+body.modern-ui-enabled.mui-style-liquid-glass .drawer-content input[type="password"],
+body.modern-ui-enabled.mui-style-liquid-glass .drawer-content select,
+body.modern-ui-enabled.mui-style-liquid-glass .drawer-content textarea,
+body.modern-ui-enabled.mui-style-liquid-glass .drawer-content .text_pole:not(.select2-container):not(.select2-selection) {
+  background-color: rgba(10, 14, 22, 0.48) !important;
+  border-color: rgba(255, 255, 255, 0.17) !important;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.20), 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+}
+
+body.modern-ui-enabled .drawer-content input:focus,
+body.modern-ui-enabled .drawer-content select:focus,
+body.modern-ui-enabled .drawer-content textarea:focus,
+body.modern-ui-enabled .drawer-content .text_pole:focus {
+  border-color: var(--mui-accent) !important;
+  box-shadow: 0 0 0 3px rgba(126, 184, 218, 0.20) !important;
+  outline: none !important;
+}
+
+body.modern-ui-enabled input[type="checkbox"] {
+  accent-color: var(--mui-accent);
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+body.modern-ui-enabled .drawer-content input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.26);
+  outline: none;
+  cursor: pointer;
+}
+
+body.modern-ui-enabled .drawer-content input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #FFFFFF 0%, #D9ECFA 100%);
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+body.modern-ui-enabled .drawer-content input[type="range"]::-webkit-slider-thumb:hover {
+  transform: scale(1.14);
+}
+
+body.modern-ui-enabled .drawer-content input[type="range"]::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #FFFFFF 0%, #D9ECFA 100%);
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.36);
+}
+
+body.modern-ui-enabled .menu_button {
+  border-radius: 999px !important;
+  border: 1px solid var(--mui-border-strong) !important;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.04) 100%) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.20), 0 2px 8px rgba(0, 0, 0, 0.18) !important;
+  padding: 6px 12px !important;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease !important;
+}
+
+body.modern-ui-enabled .menu_button:hover {
+  background: linear-gradient(180deg, rgba(126, 184, 218, 0.26) 0%, rgba(126, 184, 218, 0.13) 100%) !important;
+  border-color: rgba(162, 212, 242, 0.55) !important;
+}
+
+body.modern-ui-enabled .menu_button:active {
+  transform: scale(0.97);
+}
+
+/* ---------- 10. Full-Width Live Filter Capsule ---------- */
+.mui-search-wrap {
+  position: relative;
+  flex: 0 0 100% !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  margin: 0 0 var(--mui-card-gap) 0;
+  background: var(--mui-surface-input);
+  border: 1px solid var(--mui-border-strong);
+  border-radius: 999px;
+}
+
+body.modern-ui-enabled.mui-style-liquid-glass .mui-search-wrap {
+  background: rgba(10, 14, 22, 0.48);
+  border-color: rgba(255, 255, 255, 0.18);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.22), 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.mui-search-wrap:focus-within {
+  border-color: var(--mui-accent);
+  box-shadow: 0 0 0 3px rgba(126, 184, 218, 0.18);
+}
+
+.mui-search-wrap .mui-search-icon {
+  font-size: 0.82rem;
+  color: var(--mui-accent);
+  opacity: 0.9;
+}
+
+.mui-search-wrap input.mui-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 2px 0 !important;
+  font-size: 0.86rem !important;
+  color: inherit !important;
+}
+
+.mui-search-wrap input.mui-search-input:focus {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+.mui-search-wrap .mui-search-clear {
+  background: transparent;
+  border: none;
+  color: var(--mui-text-muted);
+  cursor: pointer;
+  padding: 2px 6px;
+  font-size: 0.85rem;
+  border-radius: 999px;
+  display: none;
+}
+
+.mui-search-wrap .mui-search-clear.visible {
+  display: inline-flex;
+  align-items: center;
+}
+
+.mui-search-wrap .mui-search-clear:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.10);
+}
+
+.mui-filter-hidden {
+  display: none !important;
+}
+
+.mui-settings-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mui-select-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 2px;
+  border-bottom: 1px solid var(--mui-hairline);
+}
+
+.mui-select-row:last-child {
+  border-bottom: none;
+}
+
+.mui-select-row label {
+  font-size: 0.84rem;
+  font-weight: 500;
+}
+
+.mui-refract-note {
+  font-size: 0.72rem;
+  color: var(--mui-warm);
+  margin-left: 4px;
+}
+
+/* ---------- 11. Chat Completion preset controls: flat, predictable toolbar ---------- */
+body.modern-ui-enabled #respective-presets-block {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 12px !important;
+}
+
+body.modern-ui-enabled #openai_api-presets > div {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 10px !important;
+  min-width: 0 !important;
+}
+
+body.modern-ui-enabled #openai_api-presets .title_restorable {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  flex-wrap: wrap !important;
+  gap: 8px !important;
+  width: 100% !important;
+  margin: 0 !important;
+  padding: 0 2px 8px !important;
+  border-bottom: 1px solid var(--mui-hairline) !important;
+}
+
+body.modern-ui-enabled #openai_api-presets .title_restorable > strong {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+}
+
+body.modern-ui-enabled #openai_api-presets .title_restorable > .flex-container,
+body.modern-ui-enabled #openai_api-presets .flex-container.marginLeft5 {
+  display: flex !important;
+  flex: 0 0 auto !important;
+  flex-direction: row !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 6px !important;
+  margin: 0 !important;
+}
+
+body.modern-ui-enabled #openai_api-presets > div > .flex-container.flexNoGap {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto !important;
+  align-items: center !important;
+  gap: 8px !important;
+  width: 100% !important;
+  min-width: 0 !important;
+}
+
+body.modern-ui-enabled #openai_api-presets #settings_preset_openai {
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+}
+
+body.modern-ui-enabled #openai_api-presets .menu_button_icon {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex: 0 0 34px !important;
+  width: 34px !important;
+  min-width: 34px !important;
+  min-height: 34px !important;
+  padding: 5px !important;
+  margin: 0 !important;
+  border-radius: 50% !important;
+}
+
+body.modern-ui-enabled #openai_api-presets .menu_button_icon i {
+  margin: 0 !important;
+}
+
+@media screen and (max-width: 520px) {
+  body.modern-ui-enabled #openai_api-presets > div > .flex-container.flexNoGap {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  body.modern-ui-enabled #openai_api-presets .flex-container.marginLeft5 {
+    justify-content: flex-start !important;
+  }
+}
+
+/* ---------- 12. Theme Colors Floating Popover & Stacking Fix ---------- */
+body.modern-ui-enabled #color-picker-block {
+  gap: 7px !important;
+}
+
+body.modern-ui-enabled #color-picker-block > .flex-container {
+  align-items: center !important;
+  min-height: 36px !important;
+  gap: 10px !important;
+  padding: 3px 2px !important;
+}
+
+body.modern-ui-enabled #color-picker-block toolcool-color-picker {
+  position: relative !important;
+  z-index: auto !important;
+  flex: 0 0 auto !important;
+}
+
+body.modern-ui-enabled #color-picker-block toolcool-color-picker.mui-picker-active {
+  z-index: 10050 !important;
+}
+
+body.modern-ui-enabled #user-settings-block:has(#color-picker-block toolcool-color-picker.mui-picker-active) {
+  z-index: 3014 !important;
+}
+
+body.modern-ui-enabled .drawer-content .inline-drawer:has(#color-picker-block .mui-picker-active),
+body.modern-ui-enabled .drawer-content .inline-drawer:has(#color-picker-block .mui-picker-active) .inline-drawer-content,
+body.modern-ui-enabled #color-picker-block:has(.mui-picker-active),
+body.modern-ui-enabled #color-picker-block > .flex-container:has(.mui-picker-active) {
+  overflow: visible !important;
+}
+
+body.modern-ui-enabled #user-settings-block.mui-color-picker-fallback-open,
+body.modern-ui-enabled #user-settings-block.mui-color-picker-fallback-open .inline-drawer:has(#color-picker-block),
+body.modern-ui-enabled #user-settings-block.mui-color-picker-fallback-open .inline-drawer:has(#color-picker-block) .inline-drawer-content,
+body.modern-ui-enabled #user-settings-block.mui-color-picker-fallback-open #color-picker-block,
+body.modern-ui-enabled #user-settings-block.mui-color-picker-fallback-open #color-picker-block > .flex-container {
+  overflow: visible !important;
+}
+
+body.modern-ui-enabled #user-settings-block.mui-color-picker-fallback-open {
+  z-index: 3014 !important;
+}
+
+body.modern-ui-enabled #user-settings-block.mui-color-picker-fallback-open .inline-drawer:has(#color-picker-block) {
+  position: relative !important;
+  z-index: 40 !important;
+}
+
+body.modern-ui-enabled #openai_api-presets [id^="import_"],
+body.modern-ui-enabled #openai_api-presets [id^="export_"],
+body.modern-ui-enabled #openai_api-presets [id^="delete_"],
+body.modern-ui-enabled #openai_api-presets [id^="update_"],
+body.modern-ui-enabled #openai_api-presets [id^="new_"] {
+  position: relative;
+  z-index: 1;
+}
+
+body.modern-ui-enabled .mui-control-disabled {
+  opacity: 0.48;
+}
+
+body.modern-ui-enabled .mui-control-disabled input:disabled {
+  cursor: not-allowed !important;
+}
+
+body.modern-ui-enabled #respective-presets-block > div {
+  min-width: 0 !important;
+  width: 100% !important;
+}
+
+body.modern-ui-enabled #openai_api-presets,
+body.modern-ui-enabled #openai_api-presets > div,
+body.modern-ui-enabled #openai_api-presets .flex-container {
+  min-width: 0 !important;
+}
+
+/* ---------- 13. World Info / Lorebooks & Select2 Spacious Layout ---------- */
+body.modern-ui-enabled .drawer-content .select2-container {
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  height: auto !important;
+  box-sizing: border-box !important;
+}
+
+body.modern-ui-enabled .drawer-content .select2-container .select2-selection--multiple {
+  min-height: 40px !important;
+  height: auto !important;
+  padding: 5px 10px !important;
+  display: flex !important;
+  align-items: center !important;
+  flex-wrap: wrap !important;
+  gap: 5px !important;
+  line-height: 1.4 !important;
+  overflow: visible !important;
+  box-sizing: border-box !important;
+  background-color: var(--mui-surface-input) !important;
+  border: 1px solid var(--mui-border-strong) !important;
+  border-radius: var(--mui-radius-control) !important;
+}
+
+body.modern-ui-enabled.mui-style-liquid-glass .drawer-content .select2-container .select2-selection--multiple,
+body.modern-ui-enabled.mui-style-liquid-glass .drawer-content .select2-container .select2-selection--single {
+  background-color: rgba(10, 14, 22, 0.48) !important;
+  border-color: rgba(255, 255, 255, 0.17) !important;
+}
+
+body.modern-ui-enabled .drawer-content .select2-container--focus .select2-selection--multiple,
+body.modern-ui-enabled .drawer-content .select2-container--open .select2-selection--multiple {
+  border-color: var(--mui-accent) !important;
+  box-shadow: 0 0 0 3px rgba(126, 184, 218, 0.18) !important;
+}
+
+body.modern-ui-enabled .drawer-content .select2-container .select2-selection--multiple .select2-selection__rendered {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 5px !important;
+  width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  line-height: 1.4 !important;
+}
+
+body.modern-ui-enabled .drawer-content .select2-container .select2-selection--multiple .select2-search--inline {
+  display: inline-flex !important;
+  align-items: center !important;
+  flex: 1 1 140px !important;
+  min-width: 120px !important;
+  max-width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  float: none !important;
+}
+
+body.modern-ui-enabled .drawer-content .select2-container .select2-selection--multiple .select2-search__field,
+body.modern-ui-enabled .drawer-content .select2-container .select2-search--inline .select2-search__field {
+  width: 100% !important;
+  min-width: 100% !important;
+  height: 26px !important;
+  min-height: 26px !important;
+  max-height: none !important;
+  line-height: 26px !important;
+  margin: 0 !important;
+  padding: 0 2px !important;
+  border: none !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  font-size: 0.86rem !important;
+  box-sizing: border-box !important;
+}
+
+body.modern-ui-enabled .drawer-content .select2-container .select2-selection--multiple .select2-selection__choice {
+  margin: 0 !important;
+  padding: 2px 9px !important;
+  line-height: 1.35 !important;
+  border-radius: 999px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  max-width: 100% !important;
+}
+
+body.modern-ui-enabled .drawer-content .select2-container .select2-selection--single {
+  min-height: 38px !important;
+  height: auto !important;
+  display: flex !important;
+  align-items: center !important;
+  padding: 4px 10px !important;
+  background-color: var(--mui-surface-input) !important;
+  border: 1px solid var(--mui-border-strong) !important;
+  border-radius: var(--mui-radius-control) !important;
+  box-sizing: border-box !important;
+}
+
+body.modern-ui-enabled .drawer-content .select2-container .select2-selection--single .select2-selection__rendered {
+  line-height: 1.4 !important;
+  padding: 0 20px 0 0 !important;
+}
+
+body.modern-ui-enabled #WorldInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+body.modern-ui-enabled #WorldInfo > .range-block,
+body.modern-ui-enabled #WorldInfo > .inline-drawer,
+body.modern-ui-enabled #WorldInfo #world_popup {
+  width: 100% !important;
+  min-width: 0 !important;
+  box-sizing: border-box !important;
+}
+
+body.modern-ui-enabled #WorldInfo .standoutHeader,
+body.modern-ui-enabled #WorldInfo h3,
+body.modern-ui-enabled #WorldInfo h4,
+body.modern-ui-enabled #WorldInfo #world_popup_name_block,
+body.modern-ui-enabled #WorldInfo .world_info_header {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 8px 10px !important;
+  min-height: 32px !important;
+  line-height: 1.35 !important;
+  margin: 0 0 6px 0 !important;
+  padding: 2px 0 !important;
+}
+
+body.modern-ui-enabled #WorldInfo .wi-pin-toggle,
+body.modern-ui-enabled #WorldInfo [id$="_pin_div"],
+body.modern-ui-enabled #WorldInfo label.checkbox_label:has(input[type="checkbox"]) {
+  position: static !important;
+  display: inline-flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: 6px !important;
+  width: auto !important;
+  min-height: 28px !important;
+  margin: 0 !important;
+  padding: 2px 0 !important;
+}
+
+body.modern-ui-enabled #WorldInfo input[type="checkbox"] {
+  position: static !important;
+  margin: 0 !important;
+  flex: 0 0 auto !important;
+}
+
+body.modern-ui-enabled #WorldInfo .range-block {
+  padding: 10px 4px !important;
+  gap: 8px !important;
+  border-bottom: 1px solid var(--mui-hairline) !important;
+}
+
+body.modern-ui-enabled #WorldInfo .range-block:has(.select2-container),
+body.modern-ui-enabled #WorldInfo .range-block:has(#world_info) {
+  overflow: visible !important;
+}
+
+body.modern-ui-enabled #WorldInfo .inline-drawer {
+  margin: 0 !important;
+}
+
+body.modern-ui-enabled #WorldInfo .inline-drawer-header {
+  min-height: 40px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 10px !important;
+}
+
+body.modern-ui-enabled #WorldInfo .inline-drawer-content {
+  overflow: visible !important;
+}
+
+body.modern-ui-enabled #WorldInfo .flex-container:has(> .range-block):has(> .inline-drawer),
+body.modern-ui-enabled #WorldInfo .flex-container:has(#world_info):has(.inline-drawer) {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  align-items: start !important;
+  gap: 14px !important;
+  width: 100% !important;
+}
+
+body.modern-ui-enabled #WorldInfo .flex-container:has(#world_info) > * {
+  min-width: 0 !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+body.modern-ui-enabled #WorldInfo #world_editor_select,
+body.modern-ui-enabled #WorldInfo #world_info_sort_order {
+  min-height: 36px !important;
+}
+
+body.modern-ui-enabled #WorldInfo #world_popup_entries_list,
+body.modern-ui-enabled #WorldInfo #world_entries_list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+body.modern-ui-enabled #WorldInfo .world_entry {
+  border: 1px solid var(--mui-border) !important;
+  border-radius: 12px !important;
+  background: var(--mui-surface-card) !important;
+  overflow: visible !important;
+}
+
+body.modern-ui-enabled #WorldInfo .world_entry .inline-drawer-content {
+  padding: 12px 14px !important;
+}
+
+body.modern-ui-enabled #WorldInfo .menu_button,
+body.modern-ui-enabled #WorldInfo .menu_button_icon {
+  min-height: 34px !important;
+}
+
+@media screen and (max-width: 760px) {
+  body.modern-ui-enabled #WorldInfo .flex-container:has(> .range-block):has(> .inline-drawer),
+  body.modern-ui-enabled #WorldInfo .flex-container:has(#world_info):has(.inline-drawer) {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 10px !important;
+  }
+}
+
+/* Keep global Select2 dropdown popups above floating drawers & glass panes */
+body.modern-ui-enabled .select2-container--open .select2-dropdown {
+  z-index: 10040 !important;
+}
+
+/* ---------- 14. Accessibility & SillyTavern No-Blur / Reduced Motion Fallbacks ---------- */
+/* SillyTavern uses body.no-blur (hyphenated) */
+body.no-blur.modern-ui-enabled .mui-glass-pane,
+body.noBlur.modern-ui-enabled .mui-glass-pane,
+body.no-blur.modern-ui-enabled #mui-refract-layer,
+body.noBlur.modern-ui-enabled #mui-refract-layer {
+  display: none !important;
+}
+
+body.no-blur.modern-ui-enabled #top-settings-holder::before,
+body.noBlur.modern-ui-enabled #top-settings-holder::before,
+body.no-blur.modern-ui-enabled #send_form,
+body.noBlur.modern-ui-enabled #send_form {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  body.modern-ui-enabled.mui-style-liquid-glass .mui-glass-pane,
+  body.modern-ui-enabled.mui-style-liquid-glass #top-settings-holder::before,
+  body.modern-ui-enabled.mui-style-liquid-glass.mui-glass-input-bar #send_form {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    background: rgb(var(--mui-glass-rgb)) !important;
+  }
+
+  #mui-refract-layer {
+    display: none !important;
+  }
+}
+
+@media (prefers-contrast: more) {
+  body.modern-ui-enabled.mui-style-liquid-glass .mui-glass-pane {
+    --mui-glass-tint: rgba(var(--mui-glass-rgb), 0.94);
+  }
+  body.modern-ui-enabled .mui-group-card,
+  body.modern-ui-enabled .drawer-content .inline-drawer {
+    border-color: rgba(255, 255, 255, 0.34) !important;
+  }
+}
+
+body.reduced-motion.modern-ui-enabled .drawer-toggle,
+body.reduced-motion.modern-ui-enabled .mui-group-chevron,
+body.reduced-motion.modern-ui-enabled .menu_button,
+body.reduced-motion.modern-ui-enabled #top-settings-holder .drawer-content,
+body.reduced-motion.modern-ui-enabled #left-nav-panel,
+body.reduced-motion.modern-ui-enabled #right-nav-panel,
+body.reduced-motion.modern-ui-enabled .mui-glass-pane,
+body.reduced-motion.modern-ui-enabled #mui-refract-layer {
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.modern-ui-enabled .drawer-toggle,
+  body.modern-ui-enabled .mui-group-chevron,
+  body.modern-ui-enabled .menu_button,
+  body.modern-ui-enabled #top-settings-holder .drawer-content,
+  body.modern-ui-enabled #left-nav-panel,
+  body.modern-ui-enabled #right-nav-panel,
+  body.modern-ui-enabled .mui-glass-pane,
+  body.modern-ui-enabled #mui-refract-layer {
+    transition: none !important;
+  }
+}
