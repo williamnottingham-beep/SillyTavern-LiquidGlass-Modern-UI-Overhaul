@@ -118,21 +118,55 @@ let lastPointerY = 0;
 
 let bodyClassObserver = null;
 
+let cachedSettings = null;
+let cachedIsChromium = null;
+let tintCanvas = null;
+let tintCtx = null;
+let lastTintRaw = null;
+let lastTintRgb = null;
+let activeSpecularPane = null;
+let extensionsObservedLeft = null;
+let extensionsObservedRight = null;
+let checkedUngroupedNodes = new WeakSet();
+
+function setCssVarIfChanged(styleDecl, prop, value) {
+  if (styleDecl.getPropertyValue(prop) !== value) {
+    styleDecl.setProperty(prop, value);
+  }
+}
+
+function removeCssVarIfSet(styleDecl, prop) {
+  if (styleDecl.getPropertyValue(prop)) {
+    styleDecl.removeProperty(prop);
+  }
+}
+
+function setClassIfChanged(el, cls, force) {
+  const desired = Boolean(force);
+  if (el.classList.contains(cls) !== desired) {
+    el.classList.toggle(cls, desired);
+  }
+}
+
 function getCtx() {
   return SillyTavern.getContext();
 }
 
 function getSettings() {
   const { extensionSettings } = getCtx();
-  if (!extensionSettings[MODULE_NAME]) {
-    extensionSettings[MODULE_NAME] = {
+  let s = extensionSettings[MODULE_NAME];
+  if (s && s === cachedSettings) {
+    return s;
+  }
+
+  if (!s) {
+    s = extensionSettings[MODULE_NAME] = {
       ...defaultSettings,
       collapsedGroups: { ...defaultSettings.collapsedGroups },
       migratedFloatingV3: true,
       migratedGlassV4: true,
     };
   }
-  const s = extensionSettings[MODULE_NAME];
 
   if (!s.migratedFloatingV3) {
     s.layoutMode = 'floating';
@@ -165,6 +199,7 @@ function getSettings() {
   s.sidebarWidth = Math.max(340, Math.min(560, Number(s.sidebarWidth) || defaultSettings.sidebarWidth));
   s.glassBlur = Math.max(6, Math.min(40, Number(s.glassBlur) || defaultSettings.glassBlur));
   s.glassOpacity = Math.max(45, Math.min(96, Number(s.glassOpacity) || defaultSettings.glassOpacity));
+  cachedSettings = s;
   return s;
 }
 
@@ -173,11 +208,15 @@ function saveSettings() {
 }
 
 function isChromiumEngine() {
+  if (cachedIsChromium !== null) return cachedIsChromium;
   const ua = navigator.userAgent || '';
   const hasChromeBrand = Array.isArray(navigator.userAgentData?.brands)
     && navigator.userAgentData.brands.some((b) => /chrom(e|ium)|edge/i.test(b.brand));
   const looksChromium = hasChromeBrand || (/Chrome\/|Chromium\/|Edg\//i.test(ua) && !/Firefox\//i.test(ua));
-  return looksChromium && typeof CSS !== 'undefined' && (CSS.supports('backdrop-filter', 'blur(2px)') || CSS.supports('-webkit-backdrop-filter', 'blur(2px)'));
+  cachedIsChromium = Boolean(
+    looksChromium && typeof CSS !== 'undefined' && (CSS.supports('backdrop-filter', 'blur(2px)') || CSS.supports('-webkit-backdrop-filter', 'blur(2px)'))
+  );
+  return cachedIsChromium;
 }
 
 function isNoBlurActive() {
@@ -190,33 +229,36 @@ function syncGlassTintRgb() {
   try {
     const raw = getComputedStyle(document.documentElement).getPropertyValue('--SmartThemeBlurTintColor').trim()
       || getComputedStyle(document.body).getPropertyValue('--SmartThemeBlurTintColor').trim();
-    if (!raw) {
-      document.body.style.setProperty('--mui-glass-rgb', fallback);
+
+    if (raw === lastTintRaw && lastTintRgb !== null) {
+      setCssVarIfChanged(document.body.style, '--mui-glass-rgb', lastTintRgb);
       return;
     }
 
-    const canvas = document.createElement('canvas');
-    canvas.width = 1;
-    canvas.height = 1;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) {
-      document.body.style.setProperty('--mui-glass-rgb', fallback);
-      return;
+    let rgb = fallback;
+    if (raw) {
+      if (!tintCanvas) {
+        tintCanvas = document.createElement('canvas');
+        tintCanvas.width = 1;
+        tintCanvas.height = 1;
+        tintCtx = tintCanvas.getContext('2d', { willReadFrequently: true }) || tintCanvas.getContext('2d');
+      }
+      if (tintCtx) {
+        // Resolve any valid CSS color format (hex, rgb, rgba, hsl, oklch) to raw RGB
+        tintCtx.clearRect(0, 0, 1, 1);
+        tintCtx.fillStyle = '#161a22';
+        tintCtx.fillStyle = raw;
+        tintCtx.fillRect(0, 0, 1, 1);
+        const [r, g, b, a] = tintCtx.getImageData(0, 0, 1, 1).data;
+        if (a !== 0) rgb = `${r}, ${g}, ${b}`;
+      }
     }
 
-    // Resolve any valid CSS color format (hex, rgb, rgba, hsl, oklch) to raw RGB
-    ctx.clearRect(0, 0, 1, 1);
-    ctx.fillStyle = '#161a22';
-    ctx.fillStyle = raw;
-    ctx.fillRect(0, 0, 1, 1);
-    const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
-    if (a === 0) {
-      document.body.style.setProperty('--mui-glass-rgb', fallback);
-    } else {
-      document.body.style.setProperty('--mui-glass-rgb', `${r}, ${g}, ${b}`);
-    }
+    lastTintRaw = raw;
+    lastTintRgb = rgb;
+    setCssVarIfChanged(document.body.style, '--mui-glass-rgb', rgb);
   } catch {
-    document.body.style.setProperty('--mui-glass-rgb', fallback);
+    setCssVarIfChanged(document.body.style, '--mui-glass-rgb', fallback);
   }
 }
 
@@ -325,7 +367,10 @@ function mountGlassLayers() {
     refractLayerEl = document.getElementById('mui-refract-layer');
   }
 
-  mountGlassSvgFilter();
+  const s = getSettings();
+  if (s.glassRefraction && isChromiumEngine()) {
+    mountGlassSvgFilter();
+  }
 
   if (!bodyClassObserver) {
     bodyClassObserver = new MutationObserver(() => {
@@ -337,6 +382,7 @@ function mountGlassLayers() {
 }
 
 function teardownGlassLayers() {
+  activeSpecularPane = null;
   bodyClassObserver?.disconnect();
   bodyClassObserver = null;
   glassFloatPaneEl?.remove();
@@ -356,69 +402,103 @@ function isGlassModeEnabled() {
   return Boolean(s.enabled && s.materialStyle === 'liquid-glass' && !isNoBlurActive());
 }
 
-function syncPaneToElement(pane, el, matchRadius = false) {
+function hideGlassPane(pane) {
   if (!pane) return;
-  if (!el || !isGlassModeEnabled()) {
-    pane.classList.remove('visible', 'closing');
-    return;
-  }
-  const style = getComputedStyle(el);
-  if (style.display === 'none' || style.visibility === 'hidden') {
-    pane.classList.remove('visible', 'closing');
-    return;
-  }
-  const rect = el.getBoundingClientRect();
-  if (rect.width < 40 || rect.height < 40) {
-    pane.classList.remove('visible', 'closing');
-    return;
-  }
-  pane.style.left = `${rect.left}px`;
-  pane.style.top = `${rect.top}px`;
-  pane.style.width = `${rect.width}px`;
-  pane.style.height = `${rect.height}px`;
-  if (matchRadius) {
-    pane.style.borderRadius = window.innerWidth <= 900 ? '0px' : (style.borderRadius || 'var(--mui-radius-sheet)');
-  }
-  pane.classList.remove('closing');
-  pane.classList.add('visible');
+  if (pane.classList.contains('visible')) pane.classList.remove('visible');
+  if (pane.classList.contains('closing')) pane.classList.remove('closing');
+  pane._muiHasSpot = false;
 }
 
-function isMovingPanelVisible(el, checkOpacity = true) {
-  if (!el || el.nodeType !== 1 || !el.matches(MOVING_PANEL_SELECTOR)) return false;
+function applyPaneBounds(pane, rect, borderRadius, matchRadius = false) {
+  if (!pane) return;
+  if (!rect || rect.width < 40 || rect.height < 40) {
+    hideGlassPane(pane);
+    return;
+  }
+
+  const left = `${rect.left}px`;
+  const top = `${rect.top}px`;
+  const width = `${rect.width}px`;
+  const height = `${rect.height}px`;
+  const radius = matchRadius
+    ? (window.innerWidth <= 900 ? '0px' : (borderRadius || 'var(--mui-radius-sheet)'))
+    : null;
+
+  const prev = pane._muiBounds;
+  if (!prev || prev.left !== left) pane.style.left = left;
+  if (!prev || prev.top !== top) pane.style.top = top;
+  if (!prev || prev.width !== width) pane.style.width = width;
+  if (!prev || prev.height !== height) pane.style.height = height;
+  if (matchRadius && (!prev || prev.radius !== radius)) {
+    pane.style.borderRadius = radius;
+  }
+  pane._muiBounds = { left, top, width, height, radius };
+  pane._muiRect = rect;
+
+  if (!pane._muiHasSpot && (pane === glassFloatPaneEl || pane === glassPopoutPaneEl) && getSettings().glassSpecular) {
+    const sx = Math.round(rect.width * 0.5);
+    const sy = Math.round(rect.height * 0.12);
+    pane._muiSpotX = sx;
+    pane._muiSpotY = sy;
+    pane._muiHasSpot = true;
+    pane.style.setProperty('--mui-spot-x', `${sx}px`);
+    pane.style.setProperty('--mui-spot-y', `${sy}px`);
+  }
+
+  if (pane.classList.contains('closing')) pane.classList.remove('closing');
+  if (!pane.classList.contains('visible')) pane.classList.add('visible');
+}
+
+function measurePanelIfVisible(el, minW = 40, minH = 40, checkOpacity = false) {
+  if (!el) return null;
   const st = getComputedStyle(el);
-  if (st.display === 'none' || st.visibility === 'hidden') return false;
-  if (checkOpacity && parseFloat(st.opacity || '1') <= 0.05) return false;
-  const r = el.getBoundingClientRect();
-  return r.width >= 120 && r.height >= 60;
+  if (st.display === 'none' || st.visibility === 'hidden') return null;
+  if (checkOpacity && parseFloat(st.opacity || '1') <= 0.05) return null;
+  const rect = el.getBoundingClientRect();
+  if (rect.width < minW || rect.height < minH) return null;
+  return {
+    el,
+    rect,
+    borderRadius: st.borderRadius,
+    z: parseInt(st.zIndex, 10) || 0,
+  };
 }
 
-function getVisibleMovingPanels(checkOpacity = true) {
-  const panels = Array.from(document.querySelectorAll(MOVING_PANEL_SELECTOR)).filter((el) =>
-    isMovingPanelVisible(el, checkOpacity)
-  );
-  panels.sort((a, b) => (parseInt(getComputedStyle(b).zIndex, 10) || 0) - (parseInt(getComputedStyle(a).zIndex, 10) || 0));
-  return panels;
+function getVisibleMovingPanelInfos(checkOpacity = true) {
+  const infos = [];
+  for (const el of document.querySelectorAll(MOVING_PANEL_SELECTOR)) {
+    const info = measurePanelIfVisible(el, 120, 60, checkOpacity);
+    if (info) infos.push(info);
+  }
+  if (infos.length > 1) {
+    infos.sort((a, b) => b.z - a.z);
+  }
+  return infos;
 }
 
-function findActiveMobileDrawer() {
+function findActiveMobileDrawerInfo(movingInfos) {
   if (window.innerWidth > 900) return null;
   const candidates = [
     ...document.querySelectorAll('#top-settings-holder .drawer-content.openDrawer:not(.closedDrawer)'),
     document.getElementById('left-nav-panel'),
     document.getElementById('right-nav-panel'),
-  ].filter((el) => el && (el.classList.contains('openDrawer') || el.classList.contains('pinnedOpen')) && !el.classList.contains('closedDrawer'));
-
-  const visible = [
-    ...candidates.filter((el) => {
-      const st = getComputedStyle(el);
-      if (st.display === 'none' || st.visibility === 'hidden') return false;
-      const r = el.getBoundingClientRect();
-      return r.width > 80 && r.height > 80;
-    }),
-    ...getVisibleMovingPanels(),
   ];
+
+  const visible = [];
+  for (const el of candidates) {
+    if (!el || (!el.classList.contains('openDrawer') && !el.classList.contains('pinnedOpen')) || el.classList.contains('closedDrawer')) {
+      continue;
+    }
+    const info = measurePanelIfVisible(el, 81, 81, false);
+    if (info) visible.push(info);
+  }
+  if (movingInfos?.length) {
+    visible.push(...movingInfos);
+  }
   if (!visible.length) return null;
-  visible.sort((a, b) => (parseInt(getComputedStyle(b).zIndex, 10) || 0) - (parseInt(getComputedStyle(a).zIndex, 10) || 0));
+  if (visible.length > 1) {
+    visible.sort((a, b) => b.z - a.z);
+  }
   return visible[0];
 }
 
@@ -430,83 +510,132 @@ function findClosingFloatingDrawer() {
   ]);
 
   if (isMobile || settings.layoutMode === 'floating') {
-    document
-      .querySelectorAll('#left-nav-panel.closedDrawer.resizing, #right-nav-panel.closedDrawer.resizing')
-      .forEach((el) => candidates.add(el));
+    const leftNav = document.getElementById('left-nav-panel');
+    const rightNav = document.getElementById('right-nav-panel');
+    if (leftNav?.classList.contains('closedDrawer') && leftNav.classList.contains('resizing')) candidates.add(leftNav);
+    if (rightNav?.classList.contains('closedDrawer') && rightNav.classList.contains('resizing')) candidates.add(rightNav);
   } else {
     candidates.delete(document.getElementById('left-nav-panel'));
     candidates.delete(document.getElementById('right-nav-panel'));
   }
 
-  return Array.from(candidates).find((el) => {
-    if (!el) return false;
+  for (const el of candidates) {
+    if (!el) continue;
     const style = getComputedStyle(el);
-    return style.display !== 'none' && style.visibility !== 'hidden';
-  }) || null;
+    if (style.display !== 'none' && style.visibility !== 'hidden') return el;
+  }
+  return null;
 }
 
 function findClosingMovingPanel() {
-  return Array.from(document.querySelectorAll(MOVING_PANEL_SELECTOR)).find((el) => {
+  for (const el of document.querySelectorAll(MOVING_PANEL_SELECTOR)) {
     const st = getComputedStyle(el);
-    return st.display !== 'none' && st.visibility !== 'hidden' && parseFloat(st.opacity || '1') <= 0.05;
-  }) || null;
+    if (st.display !== 'none' && st.visibility !== 'hidden' && parseFloat(st.opacity || '1') <= 0.05) {
+      return el;
+    }
+  }
+  return null;
 }
 
-function syncGlassLayers(floatingTarget) {
+function syncGlassLayers(floatingTargetOrInfo) {
   const s = getSettings();
   const useGlass = isGlassModeEnabled();
 
   if (!useGlass) {
-    glassFloatPaneEl?.classList.remove('visible', 'closing');
-    glassPopoutPaneEl?.classList.remove('visible', 'closing');
-    glassLeftPaneEl?.classList.remove('visible', 'closing');
-    glassRightPaneEl?.classList.remove('visible', 'closing');
-    refractLayerEl?.classList.remove('visible', 'closing');
+    activeSpecularPane = null;
+    hideGlassPane(glassFloatPaneEl);
+    hideGlassPane(glassPopoutPaneEl);
+    hideGlassPane(glassLeftPaneEl);
+    hideGlassPane(glassRightPaneEl);
+    hideGlassPane(refractLayerEl);
     return;
   }
 
   const isMobile = window.innerWidth <= 900;
-  const popoutTarget = getVisibleMovingPanels()[0] || null;
-  const drawerTarget = isMobile
-    ? (() => {
-        const mob = findActiveMobileDrawer();
-        return mob && !mob.matches(MOVING_PANEL_SELECTOR) ? mob : null;
-      })()
-    : (floatingTarget && !floatingTarget.matches(MOVING_PANEL_SELECTOR) ? floatingTarget : null);
+  const movingInfos = getVisibleMovingPanelInfos(true);
+  const popoutInfo = movingInfos[0] || null;
 
-  if (drawerTarget) {
-    syncPaneToElement(glassFloatPaneEl, drawerTarget, true);
-  } else if (glassFloatPaneEl?.classList.contains('visible') && findClosingFloatingDrawer()) {
+  let drawerInfo = null;
+  if (isMobile) {
+    const mob = findActiveMobileDrawerInfo(movingInfos);
+    drawerInfo = mob && !mob.el.matches(MOVING_PANEL_SELECTOR) ? mob : null;
+  } else if (floatingTargetOrInfo) {
+    const info = floatingTargetOrInfo.el
+      ? floatingTargetOrInfo
+      : measurePanelIfVisible(floatingTargetOrInfo, 40, 40, false);
+    drawerInfo = info && !info.el.matches(MOVING_PANEL_SELECTOR) ? info : null;
+  }
+
+  let closingFloat = null;
+  let checkedClosingFloat = false;
+  const hasClosingFloat = () => {
+    if (!checkedClosingFloat) {
+      checkedClosingFloat = true;
+      closingFloat = findClosingFloatingDrawer();
+    }
+    return Boolean(closingFloat);
+  };
+
+  let closingPopout = null;
+  let checkedClosingPopout = false;
+  const hasClosingPopout = () => {
+    if (!checkedClosingPopout) {
+      checkedClosingPopout = true;
+      closingPopout = findClosingMovingPanel();
+    }
+    return Boolean(closingPopout);
+  };
+
+  const allowSplit = !isMobile && s.layoutMode === 'split';
+  let leftPanel = null;
+  let rightPanel = null;
+  let leftInfo = null;
+  let rightInfo = null;
+  if (allowSplit) {
+    leftPanel = document.getElementById('left-nav-panel');
+    rightPanel = document.getElementById('right-nav-panel');
+    const isOpen = (el) => Boolean(el && (el.classList.contains('openDrawer') || el.classList.contains('pinnedOpen')) && !el.classList.contains('closedDrawer'));
+    if (isOpen(leftPanel)) leftInfo = measurePanelIfVisible(leftPanel, 40, 40, false);
+    if (isOpen(rightPanel)) rightInfo = measurePanelIfVisible(rightPanel, 40, 40, false);
+  }
+
+  // Write phase (batched after all layout reads)
+  if (drawerInfo) {
+    applyPaneBounds(glassFloatPaneEl, drawerInfo.rect, drawerInfo.borderRadius, true);
+  } else if (glassFloatPaneEl?.classList.contains('visible') && hasClosingFloat()) {
     glassFloatPaneEl.classList.add('closing');
   } else {
-    glassFloatPaneEl?.classList.remove('visible', 'closing');
+    hideGlassPane(glassFloatPaneEl);
   }
 
-  if (popoutTarget) {
-    syncPaneToElement(glassPopoutPaneEl, popoutTarget, true);
-  } else if (glassPopoutPaneEl?.classList.contains('visible') && findClosingMovingPanel()) {
+  if (popoutInfo) {
+    applyPaneBounds(glassPopoutPaneEl, popoutInfo.rect, popoutInfo.borderRadius, true);
+  } else if (glassPopoutPaneEl?.classList.contains('visible') && hasClosingPopout()) {
     glassPopoutPaneEl.classList.add('closing');
   } else {
-    glassPopoutPaneEl?.classList.remove('visible', 'closing');
+    hideGlassPane(glassPopoutPaneEl);
   }
 
-  const refractTarget = popoutTarget || drawerTarget;
-  if (refractTarget && !isMobile && s.glassRefraction && isChromiumEngine()) {
-    refractLayerEl.style.zIndex = popoutTarget ? '3006' : '3004';
-    syncPaneToElement(refractLayerEl, refractTarget, true);
-  } else if (refractLayerEl?.classList.contains('visible') && (findClosingMovingPanel() || findClosingFloatingDrawer())) {
+  const refractInfo = popoutInfo || drawerInfo;
+  if (refractInfo && !isMobile && s.glassRefraction && isChromiumEngine()) {
+    mountGlassSvgFilter();
+    if (refractLayerEl) {
+      const nextZ = popoutInfo ? '3006' : '3004';
+      if (refractLayerEl.style.zIndex !== nextZ) refractLayerEl.style.zIndex = nextZ;
+      applyPaneBounds(refractLayerEl, refractInfo.rect, refractInfo.borderRadius, true);
+    }
+  } else if (refractLayerEl?.classList.contains('visible') && (hasClosingPopout() || hasClosingFloat())) {
     refractLayerEl.classList.add('closing');
   } else {
-    refractLayerEl?.classList.remove('visible', 'closing');
+    hideGlassPane(refractLayerEl);
   }
 
-  if (!isMobile && s.layoutMode === 'split') {
-    const leftPanel = document.getElementById('left-nav-panel');
-    const rightPanel = document.getElementById('right-nav-panel');
-    const isOpen = (el) => Boolean(el && (el.classList.contains('openDrawer') || el.classList.contains('pinnedOpen')) && !el.classList.contains('closedDrawer'));
+  if (allowSplit) {
+    if (leftInfo) applyPaneBounds(glassLeftPaneEl, leftInfo.rect, leftInfo.borderRadius, false);
+    else hideGlassPane(glassLeftPaneEl);
 
-    syncPaneToElement(glassLeftPaneEl, isOpen(leftPanel) ? leftPanel : null, false);
-    syncPaneToElement(glassRightPaneEl, isOpen(rightPanel) ? rightPanel : null, false);
+    if (rightInfo) applyPaneBounds(glassRightPaneEl, rightInfo.rect, rightInfo.borderRadius, false);
+    else hideGlassPane(glassRightPaneEl);
 
     if (leftPanel && !splitLeftObserver && typeof ResizeObserver !== 'undefined') {
       splitLeftObserver = new ResizeObserver(scheduleOverlayPosition);
@@ -517,9 +646,13 @@ function syncGlassLayers(floatingTarget) {
       splitRightObserver.observe(rightPanel);
     }
   } else {
-    glassLeftPaneEl?.classList.remove('visible', 'closing');
-    glassRightPaneEl?.classList.remove('visible', 'closing');
+    hideGlassPane(glassLeftPaneEl);
+    hideGlassPane(glassRightPaneEl);
   }
+
+  activeSpecularPane = s.glassSpecular
+    ? (popoutInfo ? glassPopoutPaneEl : (drawerInfo ? glassFloatPaneEl : null))
+    : null;
 }
 
 function setupSpecularTracking() {
@@ -528,32 +661,31 @@ function setupSpecularTracking() {
   if (reducedMotion) return;
 
   specularPointerHandler = (e) => {
-    if (!lifecycleActive || !isGlassModeEnabled() || !getSettings().glassSpecular) return;
-    const activePane = glassPopoutPaneEl?.classList.contains('visible')
-      ? glassPopoutPaneEl
-      : (glassFloatPaneEl?.classList.contains('visible') ? glassFloatPaneEl : null);
-    if (!activePane) return;
+    if (!activeSpecularPane) return;
     lastPointerX = e.clientX;
     lastPointerY = e.clientY;
     if (specularRafId !== null) return;
     specularRafId = requestAnimationFrame(() => {
       specularRafId = null;
-      const targetPane = glassPopoutPaneEl?.classList.contains('visible')
-        ? glassPopoutPaneEl
-        : (glassFloatPaneEl?.classList.contains('visible') ? glassFloatPaneEl : null);
-      if (!targetPane) return;
-      const rect = targetPane.getBoundingClientRect();
+      const targetPane = activeSpecularPane;
+      if (!targetPane || !lifecycleActive) return;
+      const rect = targetPane._muiRect || targetPane.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return;
-      const rx = ((lastPointerX - rect.left) / rect.width) * 100;
-      const ry = ((lastPointerY - rect.top) / rect.height) * 100;
-      targetPane.style.setProperty('--mui-spot-x', `${Math.max(-20, Math.min(120, rx)).toFixed(1)}%`);
-      targetPane.style.setProperty('--mui-spot-y', `${Math.max(-20, Math.min(120, ry)).toFixed(1)}%`);
+      const px = Math.round(Math.max(-0.2 * rect.width, Math.min(1.2 * rect.width, lastPointerX - rect.left)));
+      const py = Math.round(Math.max(-0.2 * rect.height, Math.min(1.2 * rect.height, lastPointerY - rect.top)));
+      if (targetPane._muiSpotX === px && targetPane._muiSpotY === py) return;
+      targetPane._muiSpotX = px;
+      targetPane._muiSpotY = py;
+      targetPane._muiHasSpot = true;
+      targetPane.style.setProperty('--mui-spot-x', `${px}px`);
+      targetPane.style.setProperty('--mui-spot-y', `${py}px`);
     });
   };
   window.addEventListener('pointermove', specularPointerHandler, { passive: true });
 }
 
 function teardownSpecularTracking() {
+  activeSpecularPane = null;
   if (specularPointerHandler) {
     window.removeEventListener('pointermove', specularPointerHandler);
     specularPointerHandler = null;
@@ -664,14 +796,18 @@ function registerExtensionsCards(left, right) {
   }
 }
 
-function applyColumnOrder(container, desiredCards) {
+function applyColumnOrder(container, desiredCards, immovableSet = null) {
   const current = Array.from(container.children).filter((el) => extensionsColumnEntries.has(el));
   const same =
     current.length === desiredCards.length &&
     current.every((el, idx) => el === desiredCards[idx]);
   if (same) return;
 
-  const hasImmovable = desiredCards.some((el) => !isExtensionCardMovable(el));
+  const isImmovable = immovableSet
+    ? (el) => immovableSet.has(el)
+    : (el) => !isExtensionCardMovable(el);
+
+  const hasImmovable = desiredCards.some(isImmovable);
   if (!hasImmovable) {
     let cursor = container.firstElementChild;
     for (const el of desiredCards) {
@@ -685,7 +821,7 @@ function applyColumnOrder(container, desiredCards) {
   }
 
   for (const el of desiredCards) {
-    if (!isExtensionCardMovable(el)) continue;
+    if (isImmovable(el)) continue;
     if (el.parentNode !== container) {
       container.appendChild(el);
     }
@@ -753,6 +889,7 @@ function balanceExtensionsColumns() {
 
     const movableVisible = [];
     const movableHidden = [];
+    const immovableSet = new Set();
 
     for (const el of extensionsTrackedCards) {
       const entry = extensionsColumnEntries.get(el);
@@ -760,6 +897,7 @@ function balanceExtensionsColumns() {
       const visible = isExtensionCardVisible(el);
 
       if (!isExtensionCardMovable(el)) {
+        immovableSet.add(el);
         if (entry.originalParent === right) {
           rightCards.push(el);
           if (visible) rightVisibleCount++;
@@ -790,9 +928,10 @@ function balanceExtensionsColumns() {
       else leftCards.push(el);
     }
 
-    applyColumnOrder(left, leftCards);
-    applyColumnOrder(right, rightCards);
+    applyColumnOrder(left, leftCards, immovableSet);
+    applyColumnOrder(right, rightCards, immovableSet);
   } finally {
+    extensionsColumnsObserver?.takeRecords();
     isBalancingExtensions = false;
   }
 }
@@ -812,13 +951,17 @@ function setupExtensionsColumns() {
   extensionsGridHost = host;
   host.classList.add('mui-ext-grid-host');
 
-  if (extensionsColumnsObserver) extensionsColumnsObserver.disconnect();
-  extensionsColumnsObserver = new MutationObserver(() => {
-    if (isBalancingExtensions || !lifecycleActive || !getSettings().enabled) return;
-    scheduleExtensionsBalance(80);
-  });
-  extensionsColumnsObserver.observe(left, { childList: true });
-  extensionsColumnsObserver.observe(right, { childList: true });
+  if (!extensionsColumnsObserver || extensionsObservedLeft !== left || extensionsObservedRight !== right) {
+    extensionsColumnsObserver?.disconnect();
+    extensionsColumnsObserver = new MutationObserver(() => {
+      if (isBalancingExtensions || !lifecycleActive || !getSettings().enabled) return;
+      scheduleExtensionsBalance(80);
+    });
+    extensionsColumnsObserver.observe(left, { childList: true });
+    extensionsColumnsObserver.observe(right, { childList: true });
+    extensionsObservedLeft = left;
+    extensionsObservedRight = right;
+  }
 
   balanceExtensionsColumns();
 }
@@ -826,6 +969,8 @@ function setupExtensionsColumns() {
 function teardownExtensionsColumns() {
   extensionsColumnsObserver?.disconnect();
   extensionsColumnsObserver = null;
+  extensionsObservedLeft = null;
+  extensionsObservedRight = null;
   clearTimeout(extensionsColumnsTimer);
   extensionsColumnsTimer = null;
   lastExtDesktopMode = null;
@@ -949,70 +1094,86 @@ function teardownTopMenuToggleGuard() {
 /* ---------- Resizable Floating Centered Menus ---------- */
 function applyFloatingSizeVars() {
   const settings = getSettings();
-  const body = document.body;
+  const bodyStyle = document.body.style;
 
   if (settings.floatingWidth) {
     const clampedW = Math.max(420, Math.min(window.innerWidth - 24, Number(settings.floatingWidth)));
-    body.style.setProperty('--mui-float-w', `${clampedW}px`);
+    setCssVarIfChanged(bodyStyle, '--mui-float-w', `${clampedW}px`);
   } else {
-    body.style.removeProperty('--mui-float-w');
+    removeCssVarIfSet(bodyStyle, '--mui-float-w');
   }
 
   if (settings.floatingHeight) {
-    const topBarH = parseFloat(getComputedStyle(body).getPropertyValue('--topBarBlockSize')) || 58;
+    const topBarH = parseFloat(getComputedStyle(document.body).getPropertyValue('--topBarBlockSize')) || 58;
     const maxH = Math.max(240, window.innerHeight - topBarH - 24);
     const clampedH = Math.max(240, Math.min(maxH, Number(settings.floatingHeight)));
-    body.style.setProperty('--mui-float-h', `${clampedH}px`);
+    setCssVarIfChanged(bodyStyle, '--mui-float-h', `${clampedH}px`);
   } else {
-    body.style.removeProperty('--mui-float-h');
+    removeCssVarIfSet(bodyStyle, '--mui-float-h');
   }
 }
 
-function findActiveFloatingDrawer() {
+function measureActiveFloatingDrawer() {
   const settings = getSettings();
   if (!settings.enabled || window.innerWidth <= 900) return null;
 
-  const candidates = new Set([
-    ...document.querySelectorAll('#top-settings-holder .drawer-content.openDrawer:not(.closedDrawer)'),
-  ]);
-
-  if (settings.layoutMode === 'floating') {
-    document
-      .querySelectorAll(
-        '#left-nav-panel.openDrawer:not(.closedDrawer), #left-nav-panel.pinnedOpen:not(.closedDrawer), #right-nav-panel.openDrawer:not(.closedDrawer), #right-nav-panel.pinnedOpen:not(.closedDrawer)'
-      )
-      .forEach((el) => candidates.add(el));
-  } else {
-    candidates.delete(document.getElementById('left-nav-panel'));
-    candidates.delete(document.getElementById('right-nav-panel'));
+  const isFloatingMode = settings.layoutMode === 'floating';
+  const candidates = new Set();
+  for (const el of document.querySelectorAll('#top-settings-holder .drawer-content.openDrawer:not(.closedDrawer)')) {
+    if (!isFloatingMode && (el.id === 'left-nav-panel' || el.id === 'right-nav-panel')) continue;
+    candidates.add(el);
   }
 
-  const visible = Array.from(candidates).filter((el) => {
-    if (!el) return false;
+  if (isFloatingMode) {
+    for (const id of ['left-nav-panel', 'right-nav-panel']) {
+      const panel = document.getElementById(id);
+      if (panel && (panel.classList.contains('openDrawer') || panel.classList.contains('pinnedOpen')) && !panel.classList.contains('closedDrawer')) {
+        candidates.add(panel);
+      }
+    }
+  }
+
+  const visible = [];
+  for (const el of candidates) {
     const style = getComputedStyle(el);
     if (style.display === 'none' || style.visibility === 'hidden' || style.position !== 'fixed') {
-      return false;
+      continue;
     }
     const rect = el.getBoundingClientRect();
-    return rect.width >= 200 && rect.height >= 120;
-  });
+    if (rect.width >= 200 && rect.height >= 120) {
+      visible.push({
+        el,
+        rect,
+        borderRadius: style.borderRadius,
+        z: parseInt(style.zIndex, 10) || 0,
+      });
+    }
+  }
 
   if (!visible.length) return null;
-
-  visible.sort((a, b) => (parseInt(getComputedStyle(b).zIndex, 10) || 0) - (parseInt(getComputedStyle(a).zIndex, 10) || 0));
+  if (visible.length > 1) {
+    visible.sort((a, b) => b.z - a.z);
+  }
   return visible[0];
+}
+
+function findActiveFloatingDrawer() {
+  return measureActiveFloatingDrawer()?.el || null;
 }
 
 function positionResizeOverlay() {
   overlayRafId = null;
-  const target = findActiveFloatingDrawer();
+  const targetInfo = measureActiveFloatingDrawer();
+  const target = targetInfo?.el || null;
 
-  syncGlassLayers(target);
+  syncGlassLayers(targetInfo);
 
   if (!resizeOverlayEl) return;
 
   if (!target) {
-    resizeOverlayEl.classList.remove('visible');
+    if (resizeOverlayEl.classList.contains('visible')) {
+      resizeOverlayEl.classList.remove('visible');
+    }
     if (activeResizeTarget) {
       activeResizeTarget = null;
       if (activeTargetObserver) activeTargetObserver.disconnect();
@@ -1029,12 +1190,20 @@ function positionResizeOverlay() {
     }
   }
 
-  const rect = target.getBoundingClientRect();
-  resizeOverlayEl.style.left = `${rect.left}px`;
-  resizeOverlayEl.style.top = `${rect.top}px`;
-  resizeOverlayEl.style.width = `${rect.width}px`;
-  resizeOverlayEl.style.height = `${rect.height}px`;
-  resizeOverlayEl.classList.add('visible');
+  const rect = targetInfo.rect;
+  const left = `${rect.left}px`;
+  const top = `${rect.top}px`;
+  const width = `${rect.width}px`;
+  const height = `${rect.height}px`;
+  const prev = resizeOverlayEl._muiBounds;
+  if (!prev || prev.left !== left) resizeOverlayEl.style.left = left;
+  if (!prev || prev.top !== top) resizeOverlayEl.style.top = top;
+  if (!prev || prev.width !== width) resizeOverlayEl.style.width = width;
+  if (!prev || prev.height !== height) resizeOverlayEl.style.height = height;
+  resizeOverlayEl._muiBounds = { left, top, width, height };
+  if (!resizeOverlayEl.classList.contains('visible')) {
+    resizeOverlayEl.classList.add('visible');
+  }
 }
 
 function scheduleOverlayPosition() {
@@ -1072,6 +1241,7 @@ function mountResizeOverlay() {
 
       e.preventDefault();
       e.stopPropagation();
+      try { handle.setPointerCapture?.(e.pointerId); } catch {}
 
       const dir = handle.dataset.dir;
       const startX = e.clientX;
@@ -1086,34 +1256,55 @@ function mountResizeOverlay() {
       document.body.classList.add('mui-resizing');
 
       const settings = getSettings();
+      let dragRafId = null;
+      let latestX = startX;
+      let latestY = startY;
 
-      const onMove = (ev) => {
-        const dx = ev.clientX - startX;
-        const dy = ev.clientY - startY;
+      const applyDrag = () => {
+        dragRafId = null;
+        const dx = latestX - startX;
+        const dy = latestY - startY;
 
         if (dir === 'e' || dir === 'se') {
           const nextW = Math.round(Math.max(minW, Math.min(maxW, startRect.width + dx * 2)));
           settings.floatingWidth = nextW;
-          document.body.style.setProperty('--mui-float-w', `${nextW}px`);
+          setCssVarIfChanged(document.body.style, '--mui-float-w', `${nextW}px`);
         } else if (dir === 'w' || dir === 'sw') {
           const nextW = Math.round(Math.max(minW, Math.min(maxW, startRect.width - dx * 2)));
           settings.floatingWidth = nextW;
-          document.body.style.setProperty('--mui-float-w', `${nextW}px`);
+          setCssVarIfChanged(document.body.style, '--mui-float-w', `${nextW}px`);
         }
 
         if (dir === 's' || dir === 'se' || dir === 'sw') {
           const nextH = Math.round(Math.max(240, Math.min(maxH, startRect.height + dy)));
           settings.floatingHeight = nextH;
-          document.body.style.setProperty('--mui-float-h', `${nextH}px`);
+          setCssVarIfChanged(document.body.style, '--mui-float-h', `${nextH}px`);
         }
 
         scheduleOverlayPosition();
+      };
+
+      const onMove = (ev) => {
+        latestX = ev.clientX;
+        latestY = ev.clientY;
+        if (dragRafId === null) {
+          dragRafId = requestAnimationFrame(applyDrag);
+        }
       };
 
       const onUp = () => {
         window.removeEventListener('pointermove', onMove);
         window.removeEventListener('pointerup', onUp);
         window.removeEventListener('pointercancel', onUp);
+        try {
+          if (handle.hasPointerCapture?.(e.pointerId)) {
+            handle.releasePointerCapture(e.pointerId);
+          }
+        } catch {}
+        if (dragRafId !== null) {
+          cancelAnimationFrame(dragRafId);
+          applyDrag();
+        }
         handle.classList.remove('active');
         document.body.classList.remove('mui-resizing');
         saveSettings();
@@ -1143,8 +1334,11 @@ function resetFloatingMenuSize() {
 function syncLayoutState() {
   const settings = getSettings();
   const body = document.body;
+  const bodyStyle = body.style;
 
   if (!settings.enabled) {
+    lastTintRaw = null;
+    lastTintRgb = null;
     body.classList.remove(
       'modern-ui-enabled',
       'mui-style-liquid-glass',
@@ -1168,7 +1362,7 @@ function syncLayoutState() {
       '--mui-glass-alpha',
       '--mui-glass-bar-alpha',
       '--mui-glass-rgb',
-    ].forEach((prop) => body.style.removeProperty(prop));
+    ].forEach((prop) => removeCssVarIfSet(bodyStyle, prop));
     scheduleOverlayPosition();
     return;
   }
@@ -1176,42 +1370,46 @@ function syncLayoutState() {
   const isSplit = settings.layoutMode === 'split';
   const isGlass = settings.materialStyle === 'liquid-glass';
   const allowRefract = isGlass && Boolean(settings.glassRefraction) && isChromiumEngine();
+  if (allowRefract) {
+    mountGlassSvgFilter();
+  }
 
-  body.classList.add('modern-ui-enabled');
-  body.classList.toggle('mui-style-liquid-glass', isGlass);
-  body.classList.toggle('mui-glass-input-bar', isGlass && Boolean(settings.glassInputBar));
-  body.classList.toggle('mui-glass-refract-active', allowRefract);
-  body.classList.toggle('mui-glass-specular', isGlass && Boolean(settings.glassSpecular));
-  body.classList.toggle('mui-hide-slider-tip', Boolean(settings.hideSliderTip));
-  body.classList.toggle('mui-density-compact', settings.density === 'compact');
-  body.classList.toggle('mui-mode-split', isSplit);
-  body.classList.toggle('mui-mode-floating', !isSplit);
+  setClassIfChanged(body, 'modern-ui-enabled', true);
+  setClassIfChanged(body, 'mui-style-liquid-glass', isGlass);
+  setClassIfChanged(body, 'mui-glass-input-bar', isGlass && settings.glassInputBar);
+  setClassIfChanged(body, 'mui-glass-refract-active', allowRefract);
+  setClassIfChanged(body, 'mui-glass-specular', isGlass && settings.glassSpecular);
+  setClassIfChanged(body, 'mui-hide-slider-tip', settings.hideSliderTip);
+  setClassIfChanged(body, 'mui-density-compact', settings.density === 'compact');
+  setClassIfChanged(body, 'mui-mode-split', isSplit);
+  setClassIfChanged(body, 'mui-mode-floating', !isSplit);
 
-  syncGlassTintRgb();
+  if (isGlass) {
+    syncGlassTintRgb();
+  }
   const sheetAlpha = Math.max(0.45, Math.min(0.96, settings.glassOpacity / 100));
   const barAlpha = Math.max(0.42, Math.min(0.92, sheetAlpha - 0.14));
-  body.style.setProperty('--mui-glass-blur', `${settings.glassBlur}px`);
-  body.style.setProperty('--mui-glass-alpha', sheetAlpha.toFixed(2));
-  body.style.setProperty('--mui-glass-bar-alpha', barAlpha.toFixed(2));
+  setCssVarIfChanged(bodyStyle, '--mui-glass-blur', `${settings.glassBlur}px`);
+  setCssVarIfChanged(bodyStyle, '--mui-glass-alpha', sheetAlpha.toFixed(2));
+  setCssVarIfChanged(bodyStyle, '--mui-glass-bar-alpha', barAlpha.toFixed(2));
 
   const sidebarPx = Math.max(340, Math.min(560, Number(settings.sidebarWidth) || 420));
-  body.style.setProperty('--mui-sidebar-width', `${sidebarPx}px`);
+  setCssVarIfChanged(bodyStyle, '--mui-sidebar-width', `${sidebarPx}px`);
 
   applyFloatingSizeVars();
 
-  const leftPanel = document.getElementById('left-nav-panel');
-  const rightPanel = document.getElementById('right-nav-panel');
-
   const vw = window.innerWidth;
   if (vw <= 900 || !isSplit) {
-    body.classList.remove('mui-tight-viewport');
-    body.style.setProperty('--mui-left-w', '0px');
-    body.style.setProperty('--mui-right-w', '0px');
-    body.style.removeProperty('--mui-sidebar-width-effective');
+    setClassIfChanged(body, 'mui-tight-viewport', false);
+    setCssVarIfChanged(bodyStyle, '--mui-left-w', '0px');
+    setCssVarIfChanged(bodyStyle, '--mui-right-w', '0px');
+    removeCssVarIfSet(bodyStyle, '--mui-sidebar-width-effective');
     scheduleOverlayPosition();
     return;
   }
 
+  const leftPanel = document.getElementById('left-nav-panel');
+  const rightPanel = document.getElementById('right-nav-panel');
   const isPanelOpen = (panel) => Boolean(
     panel && (panel.classList.contains('openDrawer') || panel.classList.contains('pinnedOpen')) && !panel.classList.contains('closedDrawer')
   );
@@ -1223,16 +1421,16 @@ function syncLayoutState() {
     ? Math.max(0, Math.floor((vw - 420) / 2))
     : Math.round(vw * 0.46);
   const effectivePanelW = Math.min(sidebarPx, availablePanelW);
-  body.style.setProperty('--mui-sidebar-width-effective', `${effectivePanelW}px`);
+  setCssVarIfChanged(bodyStyle, '--mui-sidebar-width-effective', `${effectivePanelW}px`);
   const leftW = leftOpen ? effectivePanelW : 0;
   const rightW = rightOpen ? effectivePanelW : 0;
 
   const remaining = vw - leftW - rightW;
   const isTight = remaining < 420;
-  body.classList.toggle('mui-tight-viewport', isTight);
+  setClassIfChanged(body, 'mui-tight-viewport', isTight);
 
-  body.style.setProperty('--mui-left-w', isTight ? '0px' : `${leftW}px`);
-  body.style.setProperty('--mui-right-w', isTight ? '0px' : `${rightW}px`);
+  setCssVarIfChanged(bodyStyle, '--mui-left-w', isTight ? '0px' : `${leftW}px`);
+  setCssVarIfChanged(bodyStyle, '--mui-right-w', isTight ? '0px' : `${rightW}px`);
   scheduleOverlayPosition();
 }
 
@@ -1260,17 +1458,40 @@ function setupDrawerObserver() {
   ].filter(Boolean));
 
   drawerObserver = new MutationObserver((mutations) => {
-    syncLayoutState();
-    applySettingsGrouping();
+    const settings = getSettings();
+    if (!lifecycleActive || !settings.enabled) return;
 
-    const extDrawerOpened = mutations.some((m) => {
+    const isSplit = settings.layoutMode === 'split';
+    let needLayoutSync = false;
+    let needTintSync = false;
+    let needGrouping = false;
+    let extDrawerOpened = false;
+
+    for (const m of mutations) {
+      if (m.attributeName !== 'class') continue;
       const target = m.target;
-      return (
-        target?.classList?.contains('openDrawer') &&
-        !target.classList.contains('closedDrawer') &&
-        target.querySelector('#extensions_settings, #extensions_settings2')
-      );
-    });
+      if (!target) continue;
+
+      if (isSplit && (target.id === 'left-nav-panel' || target.id === 'right-nav-panel')) {
+        needLayoutSync = true;
+      }
+      if (target.id === 'user-settings-block') {
+        needTintSync = true;
+      }
+      if ((target.classList.contains('openDrawer') || target.classList.contains('pinnedOpen')) && !target.classList.contains('closedDrawer')) {
+        if (target.id === 'left-nav-panel' || target.querySelector('#respective-ranges-and-temps')) {
+          needGrouping = true;
+        }
+        if (target.querySelector('#extensions_settings, #extensions_settings2')) {
+          extDrawerOpened = true;
+        }
+      }
+    }
+
+    if (needLayoutSync) syncLayoutState();
+    else if (needTintSync && isGlassModeEnabled()) syncGlassTintRgb();
+
+    if (needGrouping) applySettingsGrouping();
     if (extDrawerOpened) scheduleExtensionsBalance(60);
 
     clearTimeout(drawerObserverTimer);
@@ -1359,18 +1580,31 @@ function buildGroupCard(def) {
 }
 
 function updateGroupCountsAndVisibility(root = document) {
-  root.querySelectorAll('.mui-group-card[data-mui-managed="true"]').forEach((card) => {
+  for (const card of root.querySelectorAll('.mui-group-card[data-mui-managed="true"]')) {
     const body = card.querySelector('.mui-group-body');
     const countEl = card.querySelector('.mui-group-count');
-    if (!body || !countEl) return;
+    if (!body || !countEl) continue;
 
-    const visibleCount = Array.from(body.children).filter((child) =>
-      !child.classList.contains('mui-filter-hidden') && !child.hidden && getComputedStyle(child).display !== 'none'
-    ).length;
-    countEl.textContent = String(visibleCount);
-    card.hidden = visibleCount === 0;
-    card.style.display = visibleCount === 0 ? 'none' : '';
-  });
+    let visibleCount = 0;
+    for (const child of body.children) {
+      if (child.hidden || child.classList.contains('mui-filter-hidden') || child.style.display === 'none') {
+        continue;
+      }
+      if (getComputedStyle(child).display !== 'none') {
+        visibleCount++;
+      }
+    }
+
+    const countStr = String(visibleCount);
+    if (countEl.textContent !== countStr) {
+      countEl.textContent = countStr;
+    }
+    const shouldHide = visibleCount === 0;
+    if (card.hidden !== shouldHide) {
+      card.hidden = shouldHide;
+      card.style.display = shouldHide ? 'none' : '';
+    }
+  }
 }
 
 function getRangeGroupHosts() {
@@ -1400,9 +1634,12 @@ function applySettingsGrouping() {
       );
 
       for (const node of Array.from(host.querySelectorAll(':scope > .range-block'))) {
-        if (node.dataset.muiGrouped === 'true') continue;
+        if (node.dataset.muiGrouped === 'true' || checkedUngroupedNodes.has(node)) continue;
         const groupId = classifySettingNode(node);
-        if (!groupId) continue;
+        if (!groupId) {
+          if (node.childElementCount > 0) checkedUngroupedNodes.add(node);
+          continue;
+        }
 
         let card = groupCards.get(groupId);
         const anchor = document.createComment(`mui-restore:${groupId}`);
@@ -1424,6 +1661,7 @@ function applySettingsGrouping() {
       updateGroupCountsAndVisibility(host);
     }
   } finally {
+    groupObserver?.takeRecords();
     isGrouping = false;
   }
 }
@@ -1442,6 +1680,7 @@ function teardownSettingsGrouping() {
     }
   }
   groupedEntries = [];
+  checkedUngroupedNodes = new WeakSet();
   document.querySelectorAll('.mui-group-card[data-mui-managed="true"]').forEach((card) => card.remove());
 }
 
@@ -1450,8 +1689,24 @@ function setupGroupObserver() {
   const target = document.getElementById('respective-ranges-and-temps') || document.getElementById('ai_response_configuration');
   if (!target) return;
 
-  groupObserver = new MutationObserver(() => {
+  const hasElementNode = (list) => {
+    for (const n of list) {
+      if (n.nodeType === 1) return true;
+    }
+    return false;
+  };
+
+  groupObserver = new MutationObserver((mutations) => {
     if (isGrouping || !getSettings().enabled) return;
+    const hasRelevant = mutations.some((m) => {
+      const el = m.target?.nodeType === 1 ? m.target : m.target?.parentElement;
+      if (!el) return false;
+      if (el.closest('.mui-group-count, .mui-group-header, .mui-search-wrap, #completion_prompt_manager, .range-block-counter')) {
+        return false;
+      }
+      return hasElementNode(m.addedNodes) || hasElementNode(m.removedNodes);
+    });
+    if (!hasRelevant) return;
     clearTimeout(groupObserverTimer);
     groupObserverTimer = setTimeout(() => applySettingsGrouping(), 120);
   });
@@ -1566,11 +1821,10 @@ function updateSearchBars() {
       extPanel,
       '#extensions_settings > *, #extensions_settings2 > *',
       'Filter extensions...',
-      () => scheduleExtensionsBalance(0)
+      () => scheduleExtensionsBalance(60)
     );
   }
 }
-
 /* ---------- Extension Settings Mounting ---------- */
 function getFallbackSettingsHtml() {
   return `
@@ -1688,6 +1942,7 @@ function setupSettingsMountObserver() {
       settingsMountObserver = null;
       return;
     }
+    if (!document.getElementById('extensions_settings2') && !document.getElementById('extensions_settings')) return;
     const mounted = await mountExtensionSettings();
     if (mounted) {
       settingsMountObserver?.disconnect();
@@ -1849,13 +2104,11 @@ function bindSettingsControls() {
 function findToolCoolPopup(picker) {
   const sr = picker?.shadowRoot;
   if (!sr) return null;
-  const direct =
-    sr.querySelector('.popup') ||
-    sr.querySelector('[class*="popup"]') ||
-    sr.querySelector('[role="dialog"]');
+  const direct = sr.querySelector('.popup') || sr.querySelector('[class*="popup"], [role="dialog"]');
   if (direct) return direct;
 
   for (const el of sr.querySelectorAll('div, section')) {
+    if (el.style.display === 'none' || el.style.visibility === 'hidden') continue;
     const style = getComputedStyle(el);
     if (style.position !== 'absolute' && style.position !== 'fixed') continue;
     const rect = el.getBoundingClientRect();
@@ -1894,6 +2147,7 @@ function restoreColorPickerPopup(picker) {
       if (snapshot.cssText) snapshot.popup.style.cssText = snapshot.cssText;
       else snapshot.popup.removeAttribute('style');
     } finally {
+      activeColorPickerShadowObserver?.takeRecords();
       isPositioningColorPicker = false;
     }
   }
@@ -1970,6 +2224,7 @@ function positionColorPickerPopover(picker) {
     setImportantIfChanged(popup, 'left', `${Math.round(left)}px`);
     setImportantIfChanged(popup, 'top', `${Math.round(top)}px`);
   } finally {
+    activeColorPickerShadowObserver?.takeRecords();
     isPositioningColorPicker = false;
   }
 }
@@ -2078,15 +2333,25 @@ function syncThemeColorPopupState(preferredPicker = null) {
   requestAnimationFrame(() => positionColorPickerPopover(openPicker));
 }
 
+function isUserSettingsOpen() {
+  const panel = document.getElementById('user-settings-block');
+  if (!panel) return false;
+  const drawer = panel.classList.contains('drawer-content') ? panel : panel.closest('.drawer-content');
+  return Boolean(drawer && drawer.classList.contains('openDrawer') && !drawer.classList.contains('closedDrawer'));
+}
+
 function setupThemeColorPickerSupport() {
   configureThemeColorPickers();
   const panel = document.getElementById('user-settings-block');
-  if (panel && !themePickerObserver) {
-    themePickerObserver = new MutationObserver(() => {
-      configureThemeColorPickers(panel);
+  const observeTarget = document.getElementById('color-picker-block') || panel;
+  if (observeTarget && !themePickerObserver) {
+    themePickerObserver = new MutationObserver((mutations) => {
+      if (mutations.some((m) => m.type === 'childList')) {
+        configureThemeColorPickers(observeTarget);
+      }
       syncThemeColorPopupState();
     });
-    themePickerObserver.observe(panel, { childList: true, subtree: true, attributes: true, attributeFilter: ['opened'] });
+    themePickerObserver.observe(observeTarget, { childList: true, subtree: true, attributes: true, attributeFilter: ['opened'] });
   }
   if (!colorPickerClickHandler) {
     colorPickerClickHandler = (event) => {
@@ -2104,6 +2369,7 @@ function setupThemeColorPickerSupport() {
   if (!colorPickerPointerHandler) {
     colorPickerPointerHandler = (event) => {
       if (eventTargetsColorPicker(event)) return;
+      if (!activeColorPicker && !colorPickerStyleSnapshots.size && !isUserSettingsOpen()) return;
       requestAnimationFrame(() => syncThemeColorPopupState());
       clearTimeout(colorPickerPollTimer);
       colorPickerPollTimer = setTimeout(() => syncThemeColorPopupState(), 60);
@@ -2113,6 +2379,7 @@ function setupThemeColorPickerSupport() {
   if (!colorPickerKeyHandler) {
     colorPickerKeyHandler = (event) => {
       if (event.key === 'Escape') {
+        if (!activeColorPicker && !colorPickerStyleSnapshots.size && !isUserSettingsOpen()) return;
         requestAnimationFrame(() => syncThemeColorPopupState());
         clearTimeout(colorPickerPollTimer);
         colorPickerPollTimer = setTimeout(() => syncThemeColorPopupState(), 60);
@@ -2194,6 +2461,9 @@ function startEnhancements() {
 
 function stopEnhancements() {
   lifecycleActive = false;
+  lastTintRaw = null;
+  lastTintRgb = null;
+  activeSpecularPane = null;
   teardownSettingsGrouping();
   teardownTopMenuToggleGuard();
   teardownExtensionsColumns();

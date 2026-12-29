@@ -42,8 +42,8 @@ body.modern-ui-enabled {
   --mui-glass-shadow:
     0 24px 64px rgba(0, 0, 0, 0.48),
     0 4px 18px rgba(0, 0, 0, 0.24);
-  --mui-spot-x: 50%;
-  --mui-spot-y: 12%;
+  --mui-spot-x: 490px;
+  --mui-spot-y: 90px;
 }
 
 body.modern-ui-enabled.mui-density-compact {
@@ -72,6 +72,8 @@ body.modern-ui-enabled.mui-density-compact {
   box-sizing: border-box;
   /* Floating glass sits at 3004 — strictly behind #top-settings-holder (3005). */
   z-index: 3004;
+  overflow: hidden;
+  contain: layout style;
   border-radius: var(--mui-radius-sheet);
   opacity: 1;
   transition: opacity 0.14s ease-out;
@@ -158,19 +160,33 @@ body.modern-ui-enabled.mui-density-compact {
   display: none;
 }
 
-/* Pointer-reactive optical sheen */
+/* Pointer-reactive optical sheen (GPU-translated fixed gradient layer — zero repaint on pointermove) */
 body.modern-ui-enabled.mui-style-liquid-glass.mui-glass-specular .mui-glass-pane::after {
   content: "";
   position: absolute;
-  inset: 0;
-  border-radius: inherit;
+  top: -338px;
+  left: -338px;
+  width: 676px;
+  height: 676px;
+  border-radius: 50%;
   pointer-events: none;
   background: radial-gradient(
-    520px circle at var(--mui-spot-x) var(--mui-spot-y),
+    circle closest-side,
     rgba(255, 255, 255, 0.10) 0%,
-    rgba(255, 255, 255, 0.02) 36%,
-    transparent 65%
+    rgba(255, 255, 255, 0.02) 55.4%,
+    transparent 100%
   );
+  transform: translate3d(var(--mui-spot-x, 490px), var(--mui-spot-y, 90px), 0);
+}
+
+body.modern-ui-enabled.mui-style-liquid-glass.mui-glass-specular #mui-glass-layer::after,
+body.modern-ui-enabled.mui-style-liquid-glass.mui-glass-specular #mui-glass-layer-popout::after {
+  will-change: transform;
+}
+
+body.modern-ui-enabled.mui-style-liquid-glass.mui-glass-specular .mui-glass-pane.mui-glass-split::after {
+  --mui-spot-x: 210px;
+  --mui-spot-y: 90px;
 }
 
 /* Separate sibling bevel refraction rim (experimental, opt-in Chromium only).
@@ -887,8 +903,11 @@ body.mui-resizing #mui-resize-overlay .mui-resize-handle.active {
 }
 
 body.mui-resizing,
-body.mui-resizing * {
+body.mui-resizing #mui-resize-overlay,
+body.mui-resizing .drawer-content,
+body.mui-resizing .mes_text {
   user-select: none !important;
+  -webkit-user-select: none !important;
 }
 
 /* ---------- 3. Mobile & Narrow Viewport Overhaul (<= 900px) ---------- */
