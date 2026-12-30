@@ -98,9 +98,15 @@ let isBalancingExtensions = false;
 let lastExtDesktopMode = null;
 
 let topTogglePointerHandler = null;
+let topToggleTouchStartHandler = null;
+let topTogglePointerUpHandler = null;
+let topToggleCancelHandler = null;
 let topToggleMouseDownHandler = null;
 let topToggleClickHandler = null;
 let pendingToggleSnapshot = null;
+let topToggleCleanupTimer = null;
+let lastBodyNoBlur = null;
+let hasColorPickerFallbackOpen = false;
 
 let activeColorPicker = null;
 let activeColorPickerShadowObserver = null;
@@ -373,8 +379,12 @@ function mountGlassLayers() {
   }
 
   if (!bodyClassObserver) {
+    lastBodyNoBlur = isNoBlurActive();
     bodyClassObserver = new MutationObserver(() => {
       if (!lifecycleActive) return;
+      const noBlurNow = isNoBlurActive();
+      if (noBlurNow === lastBodyNoBlur) return;
+      lastBodyNoBlur = noBlurNow;
       scheduleOverlayPosition();
     });
     bodyClassObserver.observe(document.body, { attributes: true, attributeFilter: ['class'] });
@@ -383,6 +393,7 @@ function mountGlassLayers() {
 
 function teardownGlassLayers() {
   activeSpecularPane = null;
+  lastBodyNoBlur = null;
   bodyClassObserver?.disconnect();
   bodyClassObserver = null;
   glassFloatPaneEl?.remove();
@@ -661,7 +672,7 @@ function setupSpecularTracking() {
   if (reducedMotion) return;
 
   specularPointerHandler = (e) => {
-    if (!activeSpecularPane) return;
+    if (!activeSpecularPane || e.pointerType === 'touch') return;
     lastPointerX = e.clientX;
     lastPointerY = e.clientY;
     if (specularRafId !== null) return;
@@ -880,6 +891,12 @@ function balanceExtensionsColumns() {
 
   isBalancingExtensions = true;
   try {
+    const preCards = [...Array.from(left.children), ...Array.from(right.children)];
+    const visibilityMap = new Map();
+    for (const el of preCards) {
+      visibilityMap.set(el, isExtensionCardVisible(el));
+    }
+
     registerExtensionsCards(left, right);
 
     const leftCards = [];
@@ -894,7 +911,7 @@ function balanceExtensionsColumns() {
     for (const el of extensionsTrackedCards) {
       const entry = extensionsColumnEntries.get(el);
       if (!entry) continue;
-      const visible = isExtensionCardVisible(el);
+      const visible = visibilityMap.has(el) ? visibilityMap.get(el) : isExtensionCardVisible(el);
 
       if (!isExtensionCardMovable(el)) {
         immovableSet.add(el);
@@ -1023,6 +1040,14 @@ function isTopToggleOpen(toggleEl, drawerEl) {
   return false;
 }
 
+function syncClosedToggleIcon(toggle) {
+  const icon = toggle?.querySelector('.drawer-icon');
+  if (icon) {
+    icon.classList.remove('openIcon');
+    icon.classList.add('closedIcon');
+  }
+}
+
 function recordTopToggleState(event) {
   if (!lifecycleActive || !getSettings().enabled) return;
   const toggle = event.target?.closest?.('#top-settings-holder .drawer-toggle');
@@ -1030,26 +1055,95 @@ function recordTopToggleState(event) {
     pendingToggleSnapshot = null;
     return;
   }
+
+  const now = performance.now();
+  // Keep initial down-state across pointerdown + touchstart of the same press
+  if (
+    pendingToggleSnapshot &&
+    pendingToggleSnapshot.toggle === toggle &&
+    !pendingToggleSnapshot.released &&
+    now - pendingToggleSnapshot.timestamp < 2500
+  ) {
+    return;
+  }
+
+  clearTimeout(topToggleCleanupTimer);
+  topToggleCleanupTimer = null;
+
   const drawer = getDrawerForToggle(toggle);
   pendingToggleSnapshot = {
     toggle,
     drawer,
     wasOpen: isTopToggleOpen(toggle, drawer),
-    timestamp: performance.now(),
+    released: false,
+    timestamp: now,
   };
 }
 
 function setupTopMenuToggleGuard() {
   if (!topTogglePointerHandler) {
     topTogglePointerHandler = recordTopToggleState;
-    window.addEventListener('pointerdown', topTogglePointerHandler, true);
+    window.addEventListener('pointerdown', topTogglePointerHandler, { capture: true, passive: true });
+  }
+  if (!topToggleTouchStartHandler) {
+    topToggleTouchStartHandler = recordTopToggleState;
+    window.addEventListener('touchstart', topToggleTouchStartHandler, { capture: true, passive: true });
+  }
+  if (!topTogglePointerUpHandler) {
+    topTogglePointerUpHandler = (event) => {
+      const snap = pendingToggleSnapshot;
+      if (!snap || snap.released) return;
+      const toggle = event.target?.closest?.('#top-settings-holder .drawer-toggle');
+      if (toggle && toggle !== snap.toggle) return;
+      snap.released = true;
+
+      // Sync icon if user long-pressed and browser suppressed click
+      clearTimeout(topToggleCleanupTimer);
+      topToggleCleanupTimer = setTimeout(() => {
+        topToggleCleanupTimer = null;
+        if (pendingToggleSnapshot !== snap) return;
+        pendingToggleSnapshot = null;
+        const drawer = snap.drawer || getDrawerForToggle(snap.toggle);
+        if (snap.wasOpen && !isTopToggleOpen(snap.toggle, drawer)) {
+          syncClosedToggleIcon(snap.toggle);
+          syncLayoutState();
+          scheduleOverlayPosition();
+        }
+      }, 450);
+    };
+    window.addEventListener('pointerup', topTogglePointerUpHandler, { capture: true, passive: true });
+    window.addEventListener('touchend', topTogglePointerUpHandler, { capture: true, passive: true });
+  }
+  if (!topToggleCancelHandler) {
+    topToggleCancelHandler = () => {
+      const snap = pendingToggleSnapshot;
+      pendingToggleSnapshot = null;
+      clearTimeout(topToggleCleanupTimer);
+      topToggleCleanupTimer = null;
+      if (!snap || !snap.wasOpen) return;
+      const drawer = snap.drawer || getDrawerForToggle(snap.toggle);
+      if (!isTopToggleOpen(snap.toggle, drawer)) {
+        syncClosedToggleIcon(snap.toggle);
+        syncLayoutState();
+        scheduleOverlayPosition();
+      }
+    };
+    window.addEventListener('pointercancel', topToggleCancelHandler, { capture: true, passive: true });
+    window.addEventListener('touchcancel', topToggleCancelHandler, { capture: true, passive: true });
   }
   if (!topToggleMouseDownHandler) {
     topToggleMouseDownHandler = (event) => {
-      if (pendingToggleSnapshot && performance.now() - pendingToggleSnapshot.timestamp < 150) return;
+      // Compatibility mousedown on mobile fires AFTER touchend — never overwrite pointerdown/touchstart snapshot
+      if (
+        pendingToggleSnapshot &&
+        pendingToggleSnapshot.toggle === event.target?.closest?.('#top-settings-holder .drawer-toggle') &&
+        performance.now() - pendingToggleSnapshot.timestamp < 2500
+      ) {
+        return;
+      }
       recordTopToggleState(event);
     };
-    window.addEventListener('mousedown', topToggleMouseDownHandler, true);
+    window.addEventListener('mousedown', topToggleMouseDownHandler, { capture: true, passive: true });
   }
   if (!topToggleClickHandler) {
     topToggleClickHandler = (event) => {
@@ -1059,6 +1153,8 @@ function setupTopMenuToggleGuard() {
 
       const snap = pendingToggleSnapshot;
       pendingToggleSnapshot = null;
+      clearTimeout(topToggleCleanupTimer);
+      topToggleCleanupTimer = null;
       if (!snap || snap.toggle !== toggle || performance.now() - snap.timestamp > 2500) return;
       if (!snap.wasOpen) return;
 
@@ -1068,11 +1164,7 @@ function setupTopMenuToggleGuard() {
       if (!isOpenNow) {
         event.preventDefault();
         event.stopImmediatePropagation();
-        const icon = toggle.querySelector('.drawer-icon');
-        if (icon) {
-          icon.classList.remove('openIcon');
-          icon.classList.add('closedIcon');
-        }
+        syncClosedToggleIcon(toggle);
         syncLayoutState();
         scheduleOverlayPosition();
       }
@@ -1083,9 +1175,23 @@ function setupTopMenuToggleGuard() {
 
 function teardownTopMenuToggleGuard() {
   if (topTogglePointerHandler) window.removeEventListener('pointerdown', topTogglePointerHandler, true);
+  if (topToggleTouchStartHandler) window.removeEventListener('touchstart', topToggleTouchStartHandler, true);
+  if (topTogglePointerUpHandler) {
+    window.removeEventListener('pointerup', topTogglePointerUpHandler, true);
+    window.removeEventListener('touchend', topTogglePointerUpHandler, true);
+  }
+  if (topToggleCancelHandler) {
+    window.removeEventListener('pointercancel', topToggleCancelHandler, true);
+    window.removeEventListener('touchcancel', topToggleCancelHandler, true);
+  }
   if (topToggleMouseDownHandler) window.removeEventListener('mousedown', topToggleMouseDownHandler, true);
   if (topToggleClickHandler) window.removeEventListener('click', topToggleClickHandler, true);
+  clearTimeout(topToggleCleanupTimer);
+  topToggleCleanupTimer = null;
   topTogglePointerHandler = null;
+  topToggleTouchStartHandler = null;
+  topTogglePointerUpHandler = null;
+  topToggleCancelHandler = null;
   topToggleMouseDownHandler = null;
   topToggleClickHandler = null;
   pendingToggleSnapshot = null;
@@ -1462,6 +1568,7 @@ function setupDrawerObserver() {
     if (!lifecycleActive || !settings.enabled) return;
 
     const isSplit = settings.layoutMode === 'split';
+    let sawClass = false;
     let needLayoutSync = false;
     let needTintSync = false;
     let needGrouping = false;
@@ -1471,6 +1578,7 @@ function setupDrawerObserver() {
       if (m.attributeName !== 'class') continue;
       const target = m.target;
       if (!target) continue;
+      sawClass = true;
 
       if (isSplit && (target.id === 'left-nav-panel' || target.id === 'right-nav-panel')) {
         needLayoutSync = true;
@@ -1488,6 +1596,8 @@ function setupDrawerObserver() {
       }
     }
 
+    if (!sawClass) return;
+
     if (needLayoutSync) syncLayoutState();
     else if (needTintSync && isGlassModeEnabled()) syncGlassTintRgb();
 
@@ -1502,7 +1612,7 @@ function setupDrawerObserver() {
   });
 
   for (const el of allDrawers) {
-    drawerObserver.observe(el, { attributes: true, attributeFilter: ['class', 'style'] });
+    drawerObserver.observe(el, { attributes: true, attributeFilter: ['class'] });
   }
 
   attachMovingPanelObservers();
@@ -1580,6 +1690,7 @@ function buildGroupCard(def) {
 }
 
 function updateGroupCountsAndVisibility(root = document) {
+  const updates = [];
   for (const card of root.querySelectorAll('.mui-group-card[data-mui-managed="true"]')) {
     const body = card.querySelector('.mui-group-body');
     const countEl = card.querySelector('.mui-group-count');
@@ -1594,7 +1705,10 @@ function updateGroupCountsAndVisibility(root = document) {
         visibleCount++;
       }
     }
+    updates.push({ card, countEl, visibleCount });
+  }
 
+  for (const { card, countEl, visibleCount } of updates) {
     const countStr = String(visibleCount);
     if (countEl.textContent !== countStr) {
       countEl.textContent = countStr;
@@ -1729,19 +1843,31 @@ function attachSearchBar(container, itemSelector, placeholderText, onFilter) {
 
   const input = wrap.querySelector('.mui-search-input');
   const clearBtn = wrap.querySelector('.mui-search-clear');
+  let filterTimer = null;
+  let cachedText = new WeakMap();
 
   const applyFilter = () => {
+    clearTimeout(filterTimer);
+    filterTimer = null;
+
     const query = input.value.trim().toLowerCase();
     clearBtn.classList.toggle('visible', query.length > 0);
 
     const items = container.querySelectorAll(itemSelector);
-    for (const item of items) {
-      if (!query) {
+    if (!query) {
+      cachedText = new WeakMap();
+      for (const item of items) {
         item.classList.remove('mui-filter-hidden');
-        continue;
       }
-      const text = (item.textContent || '').toLowerCase();
-      item.classList.toggle('mui-filter-hidden', !text.includes(query));
+    } else {
+      for (const item of items) {
+        let text = cachedText.get(item);
+        if (text === undefined) {
+          text = (item.textContent || '').toLowerCase();
+          cachedText.set(item, text);
+        }
+        item.classList.toggle('mui-filter-hidden', !text.includes(query));
+      }
     }
 
     const settings = getSettings();
@@ -1763,7 +1889,16 @@ function attachSearchBar(container, itemSelector, placeholderText, onFilter) {
     scheduleOverlayPosition();
   };
 
-  input.addEventListener('input', applyFilter);
+  input.addEventListener('input', () => {
+    clearTimeout(filterTimer);
+    const hasQuery = input.value.trim().length > 0;
+    clearBtn.classList.toggle('visible', hasQuery);
+    if (!hasQuery) {
+      applyFilter();
+      return;
+    }
+    filterTimer = setTimeout(applyFilter, 65);
+  });
   input.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && input.value) {
       input.value = '';
@@ -2167,6 +2302,7 @@ function restoreAllColorPickerPopups() {
     el.classList.remove('mui-picker-active');
   });
   document.getElementById('user-settings-block')?.classList.remove('mui-color-picker-fallback-open');
+  hasColorPickerFallbackOpen = false;
 }
 
 function positionColorPickerPopover(picker) {
@@ -2176,11 +2312,13 @@ function positionColorPickerPopover(picker) {
 
   if (!popup) {
     panel?.classList.add('mui-color-picker-fallback-open');
+    hasColorPickerFallbackOpen = true;
     picker.classList.add('mui-picker-active');
     return;
   }
 
   panel?.classList.remove('mui-color-picker-fallback-open');
+  hasColorPickerFallbackOpen = false;
   picker.classList.add('mui-picker-active');
 
   if (!colorPickerStyleSnapshots.has(picker)) {
@@ -2368,8 +2506,8 @@ function setupThemeColorPickerSupport() {
   }
   if (!colorPickerPointerHandler) {
     colorPickerPointerHandler = (event) => {
+      if (!activeColorPicker && !colorPickerStyleSnapshots.size && !hasColorPickerFallbackOpen) return;
       if (eventTargetsColorPicker(event)) return;
-      if (!activeColorPicker && !colorPickerStyleSnapshots.size && !isUserSettingsOpen()) return;
       requestAnimationFrame(() => syncThemeColorPopupState());
       clearTimeout(colorPickerPollTimer);
       colorPickerPollTimer = setTimeout(() => syncThemeColorPopupState(), 60);
@@ -2379,7 +2517,7 @@ function setupThemeColorPickerSupport() {
   if (!colorPickerKeyHandler) {
     colorPickerKeyHandler = (event) => {
       if (event.key === 'Escape') {
-        if (!activeColorPicker && !colorPickerStyleSnapshots.size && !isUserSettingsOpen()) return;
+        if (!activeColorPicker && !colorPickerStyleSnapshots.size && !hasColorPickerFallbackOpen) return;
         requestAnimationFrame(() => syncThemeColorPopupState());
         clearTimeout(colorPickerPollTimer);
         colorPickerPollTimer = setTimeout(() => syncThemeColorPopupState(), 60);
