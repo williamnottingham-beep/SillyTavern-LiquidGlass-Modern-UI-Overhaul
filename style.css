@@ -73,7 +73,7 @@ body.modern-ui-enabled.mui-density-compact {
   /* Floating glass sits at 3004 — strictly behind #top-settings-holder (3005). */
   z-index: 3004;
   overflow: hidden;
-  contain: layout style;
+  contain: strict;
   border-radius: var(--mui-radius-sheet);
   opacity: 1;
   transition: opacity 0.14s ease-out;
@@ -329,6 +329,7 @@ body.modern-ui-enabled #top-settings-holder .drawer-toggle {
   border: 1px solid transparent !important;
   cursor: pointer;
   white-space: nowrap;
+  touch-action: manipulation;
   transition: background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, transform 0.12s ease;
 }
 
@@ -980,6 +981,7 @@ body.mui-resizing .mes_text {
     border-radius: 0 !important;
     border: none !important;
     -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
     z-index: 3006 !important;
   }
 
@@ -2351,6 +2353,17 @@ body.modern-ui-enabled #WorldInfo .world_entry {
   overflow: visible !important;
 }
 
+/* Remove nested double/triple borders inside each World Info entry */
+body.modern-ui-enabled #WorldInfo .world_entry .wi-card-entry,
+body.modern-ui-enabled #WorldInfo .world_entry .inline-drawer {
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+}
+
 body.modern-ui-enabled #WorldInfo .world_entry .inline-drawer-content {
   padding: 12px 14px !important;
 }
@@ -2360,11 +2373,167 @@ body.modern-ui-enabled #WorldInfo .menu_button_icon {
   min-height: 34px !important;
 }
 
+@media screen and (max-width: 900px) {
+  body.modern-ui-enabled #WorldInfo #world_popup > .flex-container:has(#world_editor_select) {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    gap: 8px !important;
+  }
+
+  body.modern-ui-enabled #WorldInfo #world_editor_select,
+  body.modern-ui-enabled #WorldInfo #world_editor_select ~ .select2-container {
+    flex: 1 1 180px !important;
+    min-width: 150px !important;
+    width: auto !important;
+    max-width: 100% !important;
+  }
+
+  body.modern-ui-enabled #WorldInfo #world_info_search {
+    flex: 1 1 120px !important;
+    min-width: 110px !important;
+  }
+
+  body.modern-ui-enabled #WorldInfo .world_entry .inline-drawer-header {
+    padding: 10px 12px !important;
+    align-items: flex-start !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  body.modern-ui-enabled #WorldInfo .world_entry .inline-drawer-header .world_entry_thin_controls {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: flex-start !important;
+    gap: 8px !important;
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  body.modern-ui-enabled #WorldInfo .world_entry .inline-drawer-header .inline-drawer-icon,
+  body.modern-ui-enabled #WorldInfo .world_entry .inline-drawer-header .killSwitch,
+  body.modern-ui-enabled #WorldInfo .world_entry .inline-drawer-header label:has(.killSwitch) {
+    flex: 0 0 auto !important;
+    margin-top: 8px !important;
+  }
+
+  body.modern-ui-enabled #WorldInfo .world_entry .inline-drawer-header .world_entry_thin_controls > span.flex-container {
+    flex: 1 1 0% !important;
+    min-width: 0 !important;
+    width: 100% !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 8px !important;
+  }
+
+  body.modern-ui-enabled #WorldInfo .world_entry .WIEntryTitleAndStatus {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    gap: 6px !important;
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  body.modern-ui-enabled #WorldInfo .world_entry .WIEntryTitleAndStatus > .flex-container {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    width: 100% !important;
+  }
+
+  body.modern-ui-enabled #WorldInfo .world_entry .WIEntryTitleAndStatus textarea[name="comment"] {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    flex: 1 1 auto !important;
+    box-sizing: border-box !important;
+  }
+
+  body.modern-ui-enabled #WorldInfo .world_entry .WIEntryTitleAndStatus select[name="entryStateSelector"] {
+    flex: 0 0 auto !important;
+    width: auto !important;
+    min-width: 48px !important;
+    max-width: 72px !important;
+  }
+
+  body.modern-ui-enabled #WorldInfo .world_entry :is(.WIEnteryHeaderControls, .WIEntryHeaderControls) {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+    align-items: flex-end !important;
+    gap: 8px !important;
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  body.modern-ui-enabled #WorldInfo .world_entry :is(.WIEnteryHeaderControls, .WIEntryHeaderControls) > .world_entry_form_control {
+    flex: 1 1 88px !important;
+    min-width: 0 !important;
+    width: auto !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 3px !important;
+  }
+
+  body.modern-ui-enabled #WorldInfo .world_entry :is(.WIEnteryHeaderControls, .WIEntryHeaderControls) > [name="PositionBlock"] {
+    flex: 1 1 130px !important;
+  }
+
+  /* Hide phantom "Depth:" label when Position is not @Depth */
+  body.modern-ui-enabled #WorldInfo .world_entry :is(.WIEnteryHeaderControls, .WIEntryHeaderControls) > .world_entry_form_control:has(> input[name="depth"][style*="display: none"]),
+  body.modern-ui-enabled #WorldInfo .world_entry :is(.WIEnteryHeaderControls, .WIEntryHeaderControls) > .world_entry_form_control:has(> input[name="depth"].displayNone) {
+    display: none !important;
+  }
+
+  body.modern-ui-enabled #WorldInfo .world_entry :is(.WIEnteryHeaderControls, .WIEntryHeaderControls) :is(input, select) {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  body.modern-ui-enabled #WorldInfo .world_entry .WIEntryHeaderTitleMobile {
+    font-size: 0.72rem !important;
+    opacity: 0.75;
+    margin: 0 !important;
+    line-height: 1.2 !important;
+  }
+
+  body.modern-ui-enabled #WorldInfo .world_entry :is(.WIEnteryHeaderControls, .WIEntryHeaderControls) > :is(.flex-container:has(.delete_entry_button), .menu_button, .delete_entry_button) {
+    flex: 0 0 auto !important;
+    width: auto !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+  }
+
+  body.modern-ui-enabled #WorldInfo .world_entry :is(.WIEnteryHeaderControls, .WIEntryHeaderControls) > .flex-container:has(.delete_entry_button) {
+    margin-left: auto !important;
+  }
+
+  body.modern-ui-enabled #WorldInfo .world_entry .inline-drawer-content {
+    padding: 10px 12px !important;
+  }
+}
+
 @media screen and (max-width: 760px) {
   body.modern-ui-enabled #WorldInfo .flex-container:has(> .range-block):has(> .inline-drawer),
   body.modern-ui-enabled #WorldInfo .flex-container:has(#world_info):has(.inline-drawer) {
     grid-template-columns: minmax(0, 1fr) !important;
     gap: 10px !important;
+  }
+
+  body.modern-ui-enabled #WorldInfo .world_entry .inline-drawer-content .world_entry_thin_controls {
+    flex-direction: column !important;
+    gap: 10px !important;
+  }
+
+  body.modern-ui-enabled #WorldInfo .world_entry .inline-drawer-content .world_entry_form_control {
+    width: 100% !important;
+    min-width: 0 !important;
   }
 }
 
