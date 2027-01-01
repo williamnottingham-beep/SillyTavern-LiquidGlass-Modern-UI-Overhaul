@@ -247,8 +247,8 @@ body.modern-ui-enabled #top-settings-holder {
   top: 0 !important;
   left: 0 !important;
   right: 0 !important;
-  width: 100% !important;
-  max-width: min(1220px, 100vw) !important;
+  width: fit-content !important;
+  max-width: calc(100vw - 20px) !important;
   height: var(--topBarBlockSize) !important;
   min-height: var(--topBarBlockSize) !important;
   margin: 0 auto !important;
@@ -257,8 +257,8 @@ body.modern-ui-enabled #top-settings-holder {
   flex-wrap: nowrap !important;
   align-items: center !important;
   justify-content: center !important;
-  gap: 5px !important;
-  padding: 0 10px !important;
+  gap: 4px !important;
+  padding: 0 12px !important;
   box-sizing: border-box !important;
   z-index: 3005 !important;
 }
@@ -286,11 +286,12 @@ body.modern-ui-enabled #top-settings-holder:has(#user-settings-block.mui-color-p
 /* Liquid Glass Top Capsule Bar (pseudo-element avoids trapping drawer-content) */
 body.modern-ui-enabled.mui-style-liquid-glass:not(.no-blur):not(.noBlur) #top-settings-holder::before {
   content: "";
-  position: fixed;
+  position: absolute;
   top: 7px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(calc(100vw - 20px), 1080px);
+  left: 0;
+  right: 0;
+  transform: none;
+  width: 100%;
   height: 44px;
   border-radius: 999px;
   background:
@@ -378,19 +379,24 @@ body.modern-ui-enabled #top-settings-holder .drawer-toggle:has(.openIcon) .mui-t
   color: #DDF1FC;
 }
 
-@media screen and (max-width: 1180px) {
+@media screen and (max-width: 1240px) {
   body.modern-ui-enabled {
     --topBarBlockSize: 60px;
   }
 
   body.modern-ui-enabled.mui-style-liquid-glass:not(.no-blur):not(.noBlur) #top-settings-holder::before {
     top: 4px;
+    left: 0;
+    right: 0;
+    transform: none;
     height: 52px;
-    width: calc(100vw - 12px);
+    width: 100%;
     border-radius: 18px;
   }
 
   body.modern-ui-enabled #top-settings-holder {
+    width: calc(100vw - 12px) !important;
+    max-width: calc(100vw - 12px) !important;
     justify-content: space-evenly !important;
     gap: 2px !important;
     padding: 0 8px !important;
@@ -410,7 +416,7 @@ body.modern-ui-enabled #top-settings-holder .drawer-toggle:has(.openIcon) .mui-t
   }
 }
 
-/* ---------- 1b. Optional Liquid Glass Floating Composer Bar ---------- */
+/* ---------- 1b. Optional Liquid Glass Floating Composer Bar & Collapsible Quick Replies ---------- */
 body.modern-ui-enabled.mui-style-liquid-glass.mui-glass-input-bar:not(.no-blur):not(.noBlur) #send_form {
   margin-bottom: 10px !important;
   border-radius: 26px !important;
@@ -425,6 +431,87 @@ body.modern-ui-enabled.mui-style-liquid-glass.mui-glass-input-bar:not(.no-blur):
     0 12px 32px rgba(0, 0, 0, 0.34),
     inset 0 1px 0 0 rgba(255, 255, 255, 0.36),
     inset 0 -1px 0 0 rgba(255, 255, 255, 0.07) !important;
+}
+
+body.modern-ui-enabled #qr--bar {
+  max-height: 165px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+}
+
+body.modern-ui-enabled #qr--bar .mui-qr-collapse-bar {
+  flex: 0 0 100% !important;
+  width: 100% !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 0 4px 0;
+}
+
+body.modern-ui-enabled #qr--bar.mui-qr-collapsed {
+  max-height: none !important;
+  overflow: visible !important;
+  min-height: 0 !important;
+  padding: 0 0 2px 0 !important;
+  margin: 0 !important;
+}
+
+body.modern-ui-enabled #qr--bar.mui-qr-collapsed .mui-qr-collapse-bar {
+  margin: 0;
+}
+
+body.modern-ui-enabled #qr--bar.mui-qr-collapsed > :not(.mui-qr-collapse-bar) {
+  display: none !important;
+}
+
+body.modern-ui-enabled .mui-qr-collapse-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--mui-border);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--mui-text-muted);
+  font-family: inherit;
+  font-size: 0.72rem;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+body.modern-ui-enabled .mui-qr-collapse-btn:hover {
+  background: rgba(126, 184, 218, 0.16);
+  border-color: rgba(162, 212, 242, 0.4);
+  color: var(--SmartThemeBodyColor, #ECEFF4);
+}
+
+body.modern-ui-enabled .mui-qr-collapse-btn .mui-qr-bolt {
+  font-size: 0.66rem;
+  color: var(--mui-accent);
+}
+
+body.modern-ui-enabled .mui-qr-collapse-btn .mui-qr-count {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--mui-accent-soft);
+  color: #BBE2F8;
+  font-size: 0.66rem;
+  font-variant-numeric: tabular-nums;
+}
+
+body.modern-ui-enabled .mui-qr-collapse-btn .mui-qr-chevron {
+  font-size: 0.65rem;
+  opacity: 0.75;
+  transition: transform 0.16s ease;
+}
+
+body.modern-ui-enabled #qr--bar.mui-qr-collapsed .mui-qr-collapse-btn .mui-qr-chevron {
+  transform: rotate(-90deg);
 }
 
 /* ---------- 1c. Smooth Drawer Open/Close Transitions (Prevents slidetoggle Artifacts) ---------- */
@@ -473,6 +560,33 @@ body.modern-ui-enabled:has(#right-nav-panel.openDrawer.resizing) #left-nav-panel
   body.modern-ui-enabled:not(.waifuMode) #sheld {
     top: var(--topBarBlockSize) !important;
     height: calc(100dvh - var(--topBarBlockSize)) !important;
+  }
+
+  body.modern-ui-enabled.mui-mode-floating:not(.waifuMode) #sheld {
+    left: 0 !important;
+    right: 0 !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+  }
+
+  body.modern-ui-enabled:not(.waifuMode) #form_sheld {
+    width: 100% !important;
+    max-width: 100% !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+    box-sizing: border-box !important;
+  }
+
+  body.modern-ui-enabled:not(.waifuMode) #send_form {
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  body.modern-ui-enabled.mui-style-liquid-glass.mui-glass-input-bar:not(.no-blur):not(.noBlur):not(.waifuMode) #send_form {
+    width: calc(100% - 16px) !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
   }
 
   /* Optional Docked Split Sidebars */
@@ -924,7 +1038,11 @@ body.mui-resizing .mes_text {
   }
 
   body.modern-ui-enabled.mui-style-liquid-glass:not(.no-blur):not(.noBlur) #top-settings-holder::before {
+    position: fixed;
     top: 0;
+    left: 0;
+    right: 0;
+    transform: none;
     width: 100vw;
     height: var(--topBarBlockSize);
     border-radius: 0;
@@ -934,6 +1052,8 @@ body.mui-resizing .mes_text {
   }
 
   body.modern-ui-enabled #top-settings-holder {
+    width: 100vw !important;
+    max-width: 100vw !important;
     justify-content: flex-start !important;
     overflow-x: auto;
     scrollbar-width: none;
@@ -957,7 +1077,7 @@ body.mui-resizing .mes_text {
   }
 
   body.modern-ui-enabled #chat {
-    padding: 14px 10px 22px 10px !important;
+    padding: 10px 8px 14px 8px !important;
   }
 
   body.modern-ui-enabled #left-nav-panel,
@@ -1122,17 +1242,65 @@ body.mui-resizing .mes_text {
   }
 
   body.modern-ui-enabled #send_form {
-    width: calc(100% - 12px) !important;
-    margin: 0 6px 8px 6px !important;
+    width: calc(100% - 10px) !important;
+    max-width: calc(100% - 10px) !important;
+    margin: 0 5px 6px 5px !important;
+    padding: 4px 8px !important;
+    border-radius: 20px !important;
+    box-sizing: border-box !important;
+  }
+
+  body.modern-ui-enabled #qr--bar {
+    max-height: 108px;
+    padding: 2px 0 !important;
+    gap: 4px !important;
+  }
+
+  body.modern-ui-enabled #qr--bar .qr--button {
+    padding: 4px 9px !important;
+    font-size: 0.76rem !important;
+    min-height: 28px !important;
+    line-height: 1.25 !important;
   }
 
   body.modern-ui-enabled #send_textarea {
     font-size: 16px !important;
-    min-height: 38px !important;
+    min-height: 36px !important;
   }
 
   body.modern-ui-enabled .menu_button {
-    min-height: 36px;
+    min-height: 34px;
+  }
+}
+
+@media screen and (max-width: 600px) {
+  body.modern-ui-enabled #top-settings-holder .drawer-toggle {
+    min-width: 46px !important;
+    padding: 4px 6px !important;
+  }
+
+  body.modern-ui-enabled #chat {
+    padding: 8px 6px 10px 6px !important;
+  }
+
+  body.modern-ui-enabled #qr--bar {
+    max-height: 88px;
+  }
+
+  body.modern-ui-enabled #send_form {
+    width: calc(100% - 8px) !important;
+    max-width: calc(100% - 8px) !important;
+    margin: 0 4px 5px 4px !important;
+    padding: 3px 6px !important;
+    border-radius: 18px !important;
+  }
+
+  body.modern-ui-enabled #nonQRFormItems {
+    gap: 4px !important;
+  }
+
+  body.modern-ui-enabled #send_textarea {
+    padding: 5px 6px !important;
   }
 }
 

@@ -14,6 +14,7 @@ const defaultSettings = Object.freeze({
   layoutMode: 'floating', // 'floating' | 'split'
   floatingWidth: null, // px | null (default 980)
   floatingHeight: null, // px | null (default auto)
+  qrCollapsed: false,
   density: 'comfortable', // 'comfortable' | 'compact'
   collapsedGroups: {
     limits: false,
@@ -123,6 +124,100 @@ let lastPointerX = 0;
 let lastPointerY = 0;
 
 let bodyClassObserver = null;
+let qrObserver = null;
+let qrSyncTimer = null;
+
+function syncQrBarCollapse() {
+  const settings = getSettings();
+  const qrBar = document.getElementById('qr--bar');
+  if (!qrBar) return;
+
+  if (!lifecycleActive || !settings.enabled) {
+    qrBar.classList.remove('mui-qr-collapsed');
+    qrBar.querySelectorAll('.mui-qr-collapse-bar').forEach((el) => el.remove());
+    return;
+  }
+
+  const btnCount = qrBar.querySelectorAll('.qr--button').length;
+  let bar = qrBar.querySelector(':scope > .mui-qr-collapse-bar');
+
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.className = 'mui-qr-collapse-bar';
+    bar.innerHTML = `
+      <button type="button" class="mui-qr-collapse-btn" aria-expanded="true">
+        <span class="fa-solid fa-bolt mui-qr-bolt" aria-hidden="true"></span>
+        <span class="mui-qr-label">Quick Replies</span>
+        <span class="mui-qr-count">0</span>
+        <span class="fa-solid fa-chevron-down mui-qr-chevron" aria-hidden="true"></span>
+      </button>
+    `;
+    const btn = bar.querySelector('.mui-qr-collapse-btn');
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const s = getSettings();
+      s.qrCollapsed = !s.qrCollapsed;
+      saveSettings();
+      const cb = document.getElementById('mui_qr_collapsed');
+      if (cb) cb.checked = Boolean(s.qrCollapsed);
+      syncQrBarCollapse();
+      scheduleOverlayPosition();
+    });
+    qrBar.prepend(bar);
+  } else if (qrBar.firstElementChild !== bar) {
+    qrBar.prepend(bar);
+  }
+
+  if (btnCount === 0) {
+    bar.hidden = true;
+    qrBar.classList.remove('mui-qr-collapsed');
+    return;
+  }
+
+  bar.hidden = false;
+  const collapsed = Boolean(settings.qrCollapsed);
+  qrBar.classList.toggle('mui-qr-collapsed', collapsed);
+
+  const countEl = bar.querySelector('.mui-qr-count');
+  if (countEl && countEl.textContent !== String(btnCount)) {
+    countEl.textContent = String(btnCount);
+  }
+
+  const btn = bar.querySelector('.mui-qr-collapse-btn');
+  if (btn) {
+    btn.setAttribute('aria-expanded', String(!collapsed));
+    btn.title = collapsed ? 'Expand Quick Replies' : 'Collapse Quick Replies';
+  }
+}
+
+function setupQrCollapseObserver() {
+  qrObserver?.disconnect();
+  const host = document.getElementById('form_sheld') || document.getElementById('send_form') || document.getElementById('sheld');
+  if (!host) return;
+
+  qrObserver = new MutationObserver((mutations) => {
+    if (!lifecycleActive || !getSettings().enabled) return;
+    const relevant = mutations.some((m) => !m.target?.closest?.('.mui-qr-collapse-bar'));
+    if (!relevant) return;
+    clearTimeout(qrSyncTimer);
+    qrSyncTimer = setTimeout(() => {
+      qrSyncTimer = null;
+      syncQrBarCollapse();
+    }, 50);
+  });
+  qrObserver.observe(host, { childList: true, subtree: true });
+  syncQrBarCollapse();
+}
+
+function teardownQrCollapse() {
+  qrObserver?.disconnect();
+  qrObserver = null;
+  clearTimeout(qrSyncTimer);
+  qrSyncTimer = null;
+  document.querySelectorAll('#qr--bar.mui-qr-collapsed').forEach((el) => el.classList.remove('mui-qr-collapsed'));
+  document.querySelectorAll('.mui-qr-collapse-bar').forEach((el) => el.remove());
+}
 
 let cachedSettings = null;
 let cachedIsChromium = null;
@@ -2012,6 +2107,10 @@ function getFallbackSettingsHtml() {
               <input id="mui_show_search" type="checkbox" />
               <span>Show live filter search bar inside settings</span>
             </label>
+            <label class="checkbox_label">
+              <input id="mui_qr_collapsed" type="checkbox" />
+              <span>Collapse Quick Reply bar above chat input</span>
+            </label>
             <div class="mui-select-row">
               <label for="mui_layout_mode">Desktop Presets &amp; Characters Panels</label>
               <select id="mui_layout_mode" class="text_pole">
@@ -2127,6 +2226,7 @@ function bindSettingsControls() {
   const elSpecular = root.querySelector('#mui_glass_specular');
   const elHideTip = root.querySelector('#mui_hide_slider_tip');
   const elShowSearch = root.querySelector('#mui_show_search');
+  const elQrCollapsed = root.querySelector('#mui_qr_collapsed');
   const elWidth = root.querySelector('#mui_sidebar_width');
   const elWidthVal = root.querySelector('#mui_sidebar_width_val');
   const elMode = root.querySelector('#mui_layout_mode');
@@ -2145,7 +2245,8 @@ function bindSettingsControls() {
   if (elRefract) elRefract.checked = Boolean(settings.glassRefraction);
   if (elSpecular) elSpecular.checked = Boolean(settings.glassSpecular);
   elHideTip.checked = Boolean(settings.hideSliderTip);
-  elShowSearch.checked = Boolean(settings.showSearch);
+ elShowSearch.checked = Boolean(settings.showSearch);
+  if (elQrCollapsed) elQrCollapsed.checked = Boolean(settings.qrCollapsed);
   elWidth.value = String(settings.sidebarWidth);
   elWidthVal.textContent = String(settings.sidebarWidth);
   elMode.value = settings.layoutMode;
@@ -2212,6 +2313,11 @@ function bindSettingsControls() {
     updateSearchBars();
   });
 
+  elQrCollapsed?.addEventListener('change', () => {
+    settings.qrCollapsed = elQrCollapsed.checked;
+    saveSettings();
+    syncQrBarCollapse();
+  });
   elWidth.addEventListener('input', () => {
     settings.sidebarWidth = Number(elWidth.value);
     elWidthVal.textContent = String(settings.sidebarWidth);
@@ -2584,6 +2690,7 @@ function startEnhancements() {
   updateSearchBars();
   setupExtensionsColumns();
   setupThemeColorPickerSupport();
+  setupQrCollapseObserver();
 
   clearTimeout(groupObserverTimer);
   groupObserverTimer = setTimeout(() => {
@@ -2592,6 +2699,7 @@ function startEnhancements() {
       applySettingsGrouping();
       configureThemeColorPickers();
       setupExtensionsColumns();
+      syncQrBarCollapse();
       scheduleOverlayPosition();
     }
   }, 800);
@@ -2604,6 +2712,7 @@ function stopEnhancements() {
   activeSpecularPane = null;
   teardownSettingsGrouping();
   teardownTopMenuToggleGuard();
+  teardownQrCollapse();
   teardownExtensionsColumns();
   teardownSpecularTracking();
   teardownGlassLayers();
@@ -2691,6 +2800,7 @@ function handleChatChanged() {
     syncGlassTintRgb();
     applySettingsGrouping();
     configureThemeColorPickers();
+    setupQrCollapseObserver();
     scheduleOverlayPosition();
   }, 150);
 }
